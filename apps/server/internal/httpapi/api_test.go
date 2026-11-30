@@ -277,3 +277,82 @@ func TestPanelSPA(t *testing.T) {
 		t.Fatalf("missing asset %d", missing.Code)
 	}
 }
+
+func TestDestinationOnlyRequiresADestination(t *testing.T) {
+	dir := t.TempDir()
+	st, err := store.Open(dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { st.Close() })
+	handler := New(config.Config{DataDir: dir, MaxUpload: 1 << 20, SessionTTL: time.Hour}, st).Handler()
+	setup := postJSON(t, handler, "/api/v1/setup", map[string]string{
+		"name": "Ada", "email": "ada@example.com", "password": "correct-horse",
+	}, "")
+	project := postJSON(t, handler, "/api/v1/projects", map[string]any{
+		"name": "Ledger", "retention_count": 5, "retention_days": 0, "quota_bytes": 0,
+		"destination_only": true,
+	}, cookie(setup))
+	if project.Code != http.StatusBadRequest || !bytes.Contains(project.Body.Bytes(), []byte("at least one destination")) {
+		t.Fatalf("create without destination %d %s", project.Code, project.Body.String())
+	}
+
+	created := postJSON(t, handler, "/api/v1/projects", map[string]any{
+		"name": "Ledger", "retention_count": 5, "retention_days": 0, "quota_bytes": 0,
+	}, cookie(setup))
+	if created.Code != http.StatusCreated {
+		t.Fatalf("create %d %s", created.Code, created.Body.String())
+	}
+	var body store.Project
+	if err := json.Unmarshal(created.Body.Bytes(), &body); err != nil {
+		t.Fatal(err)
+	}
+	dest, err := st.CreateDestination(t.Context(), store.Destination{
+		Name: "Offsite", Provider: store.ProviderCloudflareR2,
+		AccountID: "0123456789abcdef0123456789abcdef", AccessKeyID: "AKIAIOSFODNN7EXAMPLE",
+		Secret: "wJalrXUtnFEMI/K7MDENG/bPxRfiCYEXAMPLEKEY", Bucket: "backups", KeyPrefix: "harbor",
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	only := patchJSON(t, handler, "/api/v1/projects/"+body.ID, map[string]any{
+		"name": body.Name, "description": "", "status": "active",
+		"retention_count": 5, "retention_days": 0, "quota_bytes": 0,
+		"destination_only": true, "destination_ids": []string{},
+	}, cookie(setup))
+	if only.Code != http.StatusBadRequest {
+		t.Fatalf("enable without destination %d %s", only.Code, only.Body.String())
+	}
+	saved := patchJSON(t, handler, "/api/v1/projects/"+body.ID, map[string]any{
+		"name": body.Name, "description": "", "status": "active",
+		"retention_count": 5, "retention_days": 0, "quota_bytes": 0,
+		"destination_only": true, "destination_ids": []string{dest.ID, dest.ID},
+	}, cookie(setup))
+	if saved.Code != http.StatusOK {
+		t.Fatalf("save %d %s", saved.Code, saved.Body.String())
+	}
+	var updated store.Project
+	if err := json.Unmarshal(saved.Body.Bytes(), &updated); err != nil {
+		t.Fatal(err)
+	}
+	if !updated.DestinationOnly || len(updated.DestinationIDs) != 1 || updated.DestinationIDs[0] != dest.ID {
+		t.Fatalf("updated %+v", updated)
+	}
+}
+
+func patchJSON(t *testing.T, h http.Handler, path string, payload any, cookieHeader string) *httptest.ResponseRecorder {
+	t.Helper()
+	raw, err := json.Marshal(payload)
+	if err != nil {
+		t.Fatal(err)
+	}
+	req := httptest.NewRequest(http.MethodPatch, path, bytes.NewReader(raw))
+	req.Header.Set("Content-Type", "application/json")
+	req.Header.Set("X-Harbor-Request", "1")
+	if cookieHeader != "" {
+		req.Header.Set("Cookie", cookieHeader)
+	}
+	res := httptest.NewRecorder()
+	h.ServeHTTP(res, req)
+	return res
+}

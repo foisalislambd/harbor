@@ -24,6 +24,21 @@ import { Archive, CalendarClock, Copy, KeyRound, Trash2, Webhook as WebhookIcon 
 import { useEffect, useState } from "react";
 import { Link, useNavigate, useParams } from "react-router-dom";
 
+function sameIds(left: string[], right: string[]) {
+  return left.length === right.length && left.every((id, index) => id === right[index]);
+}
+
+function savedDestinationNames(project: Project, ids: string[]) {
+  const names = ids.map((id) => project.destinations.find((item) => item.id === id)?.name).filter(Boolean);
+  return names.length > 0 ? names.join(", ") : "the selected destinations";
+}
+
+function runClass(status: string) {
+  if (status === "success") return "bg-success-50 text-success-600 dark:bg-success-500/15 dark:text-success-500";
+  if (status === "partial") return "bg-orange-50 text-orange-700 dark:bg-orange-500/15 dark:text-orange-300";
+  return "bg-error-50 text-error-600 dark:bg-error-500/15 dark:text-error-500";
+}
+
 export default function ProjectDetailPage() {
   const { projectId = "" } = useParams();
   const navigate = useNavigate();
@@ -46,7 +61,8 @@ export default function ProjectDetailPage() {
   const [hookPage, setHookPage] = useState(1);
   const [backupPage, setBackupPage] = useState(1);
   const [destinations, setDestinations] = useState<Destination[]>([]);
-  const [savedDestination, setSavedDestination] = useState("");
+  const [savedDestinationIDs, setSavedDestinationIDs] = useState<string[]>([]);
+  const [savedDestinationOnly, setSavedDestinationOnly] = useState(false);
   const [copying, setCopying] = useState(false);
   const [copyNote, setCopyNote] = useState<string | null>(null);
 
@@ -60,7 +76,8 @@ export default function ProjectDetailPage() {
       api<DestinationList>("/api/v1/destinations"),
     ]);
     setProject(projectRes);
-    setSavedDestination(projectRes.destination_id || "");
+    setSavedDestinationIDs(projectRes.destination_ids ?? []);
+    setSavedDestinationOnly(projectRes.destination_only);
     setKeys(keyRes.items);
     setHooks(hookRes.items);
     setSchedules(scheduleRes.items);
@@ -82,7 +99,8 @@ export default function ProjectDetailPage() {
       .then(([projectRes, keyRes, hookRes, scheduleRes, backupRes, destinationRes]) => {
         if (cancelled) return;
         setProject(projectRes);
-        setSavedDestination(projectRes.destination_id || "");
+        setSavedDestinationIDs(projectRes.destination_ids ?? []);
+        setSavedDestinationOnly(projectRes.destination_only);
         setKeys(keyRes.items);
         setHooks(hookRes.items);
         setSchedules(scheduleRes.items);
@@ -112,11 +130,13 @@ export default function ProjectDetailPage() {
           retention_count: Number(project.retention_count),
           retention_days: Number(project.retention_days),
           quota_bytes: Number(project.quota_bytes),
-          destination_id: project.destination_id,
+          destination_ids: project.destination_ids,
+          destination_only: project.destination_only,
         }),
       });
       setProject(updated);
-      setSavedDestination(updated.destination_id || "");
+      setSavedDestinationIDs(updated.destination_ids ?? []);
+      setSavedDestinationOnly(updated.destination_only);
     } catch (err) {
       setError(err instanceof Error ? err.message : "Could not save");
     }
@@ -204,54 +224,85 @@ export default function ProjectDetailPage() {
               onChange={(e) => setProject({ ...project, quota_bytes: Math.round(Number(e.target.value) * 1024 ** 3) })}
             />
           </label>
-          <label className="block md:col-span-2">
-            <span className={labelClass}>Backup destination</span>
-            <div className="flex items-center gap-2">
-              {destinations.find((item) => item.id === project.destination_id) && (
-                <span className="flex h-11 w-11 shrink-0 items-center justify-center rounded-lg border border-gray-200 bg-white dark:border-gray-700">
-                  <ProviderLogo id={destinations.find((item) => item.id === project.destination_id)!.provider} />
-                </span>
-              )}
-            <select
-              className={fieldClass}
-              value={project.destination_id || ""}
-              onChange={(e) => {
-                const destination = destinations.find((item) => item.id === e.target.value);
-                setProject({ ...project, destination_id: e.target.value, destination_name: destination?.name || "" });
-              }}
-            >
-              <option value="">This machine only</option>
-              {destinations.map((destination) => (
-                <option key={destination.id} value={destination.id}>{destination.name} · {destination.provider_name || destination.provider}</option>
-              ))}
-            </select>
-            </div>
+          <fieldset className="block md:col-span-2">
+            <legend className={labelClass}>Destinations</legend>
+            {destinations.length === 0 ? (
+              <p className="text-sm text-gray-500">
+                No destinations yet. Add one on the{" "}
+                <Link to="/destinations" className="font-medium text-brand-600 dark:text-brand-300">Destinations</Link> page.
+              </p>
+            ) : (
+              <div className="grid gap-2 sm:grid-cols-2">
+                {destinations.map((destination) => {
+                  const checked = project.destination_ids.includes(destination.id);
+                  return (
+                    <label key={destination.id} className="flex items-center gap-3 rounded-lg border border-gray-200 px-3 py-2 dark:border-gray-700">
+                      <input
+                        type="checkbox"
+                        className="h-4 w-4 accent-brand-500"
+                        checked={checked}
+                        onChange={() => {
+                          const destination_ids = checked
+                            ? project.destination_ids.filter((id) => id !== destination.id)
+                            : [...project.destination_ids, destination.id];
+                          setProject({ ...project, destination_ids });
+                        }}
+                      />
+                      <ProviderLogo id={destination.provider} />
+                      <span className="min-w-0">
+                        <span className="block truncate text-sm font-medium text-gray-900 dark:text-white">{destination.name}</span>
+                        <span className="block truncate text-xs text-gray-500">{destination.provider_name || destination.provider}</span>
+                      </span>
+                    </label>
+                  );
+                })}
+              </div>
+            )}
             <p className="mt-1.5 text-xs text-gray-500">
-              Backups stay on this machine either way. Pick a destination to also keep a second copy. Add one on the{" "}
+              Each backup is uploaded to every destination you select. Add one on the{" "}
               <Link to="/destinations" className="font-medium text-brand-600 dark:text-brand-300">Destinations</Link> page.
             </p>
+          </fieldset>
+          <label className="flex items-start gap-3 md:col-span-2">
+            <input
+              type="checkbox"
+              className="mt-1 h-4 w-4 accent-brand-500"
+              checked={project.destination_only}
+              onChange={(e) => setProject({ ...project, destination_only: e.target.checked })}
+            />
+            <span>
+              <span className={labelClass}>Destination only</span>
+              <span className="block text-xs text-gray-500">
+                Do not keep a local copy. Harbor uploads the archive to the selected destinations, then deletes the temporary file. Download and retention use those destinations.
+              </span>
+            </span>
           </label>
+          {project.destination_only && project.destination_ids.length === 0 && (
+            <p className="text-sm text-error-500 md:col-span-2">Select at least one destination for a destination-only project.</p>
+          )}
           <div className="flex items-end">
-            <button className={primaryButtonClass} type="submit">Save project</button>
+            <button className={primaryButtonClass} type="submit" disabled={project.destination_only && project.destination_ids.length === 0}>Save project</button>
           </div>
         </div>
       </form>
 
-      {savedDestination && (
+      {savedDestinationIDs.length > 0 && (
         <section className="admin-card">
           <div className="admin-card-body space-y-3">
             <AdminSectionTitle
               icon={Copy}
               title="Copy stored backups"
-              description={`New backups are copied when they arrive. This sends the ones already stored on this machine to ${project.destination_name || "the selected destination"}.`}
+              description={savedDestinationOnly
+                ? "New destination-only backups are uploaded when they arrive and are not kept on this machine. This sends backups that are still stored here to every selected destination."
+                : `New backups are copied when they arrive. This sends the ones already stored on this machine to ${savedDestinationNames(project, savedDestinationIDs)}.`}
             />
-            {project.destination_id !== savedDestination && (
-              <p className="text-sm text-gray-500">Save the project first so this uses the destination you just chose.</p>
+            {(!sameIds(project.destination_ids, savedDestinationIDs) || project.destination_only !== savedDestinationOnly) && (
+              <p className="text-sm text-gray-500">Save the project first so this uses the destinations you just chose.</p>
             )}
             <button
               type="button"
               className={quietButtonClass}
-              disabled={copying || project.destination_id !== savedDestination}
+              disabled={copying || !sameIds(project.destination_ids, savedDestinationIDs) || project.destination_only !== savedDestinationOnly}
               onClick={() => {
                 setCopying(true);
                 setCopyNote(null);
@@ -260,6 +311,7 @@ export default function ProjectDetailPage() {
                   .then((result) => {
                     const parts = [`${result.copied} copied`];
                     if (result.already) parts.push(`${result.already} already there`);
+                    if (result.partial) parts.push(`${result.partial} partially copied`);
                     if (result.skipped) parts.push(`${result.skipped} stayed local because free storage is full`);
                     if (result.failed) parts.push(`${result.failed} failed`);
                     setCopyNote(parts.join(", ") + ".");
@@ -426,7 +478,11 @@ export default function ProjectDetailPage() {
           <ul className="mt-3 divide-y divide-gray-100 text-sm dark:divide-gray-800">
             {backups.map((backup) => (
               <li key={backup.id} className="flex justify-between gap-3 py-2">
-                <span className="truncate">{backup.name}</span>
+                <span className="min-w-0 truncate">
+                  {backup.name}
+                  {backup.destination_only && <span className="ml-2 rounded-full bg-brand-50 px-2 py-0.5 text-xs font-medium text-brand-700 dark:bg-brand-500/15 dark:text-brand-200">Destination only</span>}
+                  <span className={`ml-2 rounded-full px-2 py-0.5 text-xs font-medium capitalize ${runClass(backup.run_status)}`}>{backup.run_status}</span>
+                </span>
                 <span className="shrink-0 text-gray-500">{formatBytes(backup.size_bytes)} · {formatWhen(backup.created_at)}</span>
               </li>
             ))}

@@ -12,7 +12,7 @@ Destination credentials and webhook signing secrets are encrypted in SQLite. Har
 
 The panel sends `X-Harbor-Request: 1` on API calls. A browser page on another site cannot use a Harbor session cookie for a state-changing request without that header. API keys used as `Authorization: Bearer` are unchanged.
 
-Only the owner account can add, test, or remove storage destinations or change the instance name. An operator can still create projects, push backups, and turn replication on for a destination the owner already added.
+Only the owner account can add, test, or remove storage destinations or change the instance name, including the destination-only default. An operator can still create projects, push backups, and choose destinations the owner already added.
 
 Webhook URLs and custom storage endpoints are refused when they point at a link-local address or a well-known cloud metadata hostname. Addresses on your own network, such as `127.0.0.1` or `192.168.0.10`, remain allowed. Harbor does not follow webhook redirects and does not send webhook deliveries through `HTTP_PROXY`.
 
