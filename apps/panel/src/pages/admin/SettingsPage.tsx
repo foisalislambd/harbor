@@ -2,6 +2,7 @@ import { AdminPageHeader, AdminSectionTitle } from "@/components/admin/layout/ad
 import { useAdminToast } from "@/components/admin/ui/admin-toast-provider";
 import { AdminLoading } from "@/components/admin/ui/admin-loading";
 import { useConfirm } from "@/hooks/use-confirm";
+import { useUnsavedChanges } from "@/hooks/use-unsaved-changes";
 import { AdminPagination } from "@/components/admin/ui/admin-pagination";
 import { useAdminAuth } from "@/components/admin/auth/admin-auth-provider";
 import { dangerButtonClass, fieldClass, labelClass, primaryButtonClass } from "@/lib/fields";
@@ -25,6 +26,10 @@ export default function SettingsPage() {
   const [message, setMessage] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [userPage, setUserPage] = useState(1);
+  const [savedInstance, setSavedInstance] = useState("");
+  const [savedDestinationOnly, setSavedDestinationOnly] = useState(false);
+  const settingsDirty = Boolean(settings && (settings.instance_name !== savedInstance || settings.destination_only_default !== savedDestinationOnly));
+  useUnsavedChanges(settingsDirty);
 
   async function load() {
     const [settingsRes, usersRes] = await Promise.all([
@@ -32,6 +37,8 @@ export default function SettingsPage() {
       api<{ items: SessionUser[] }>("/api/v1/users"),
     ]);
     setSettings(settingsRes);
+    setSavedInstance(settingsRes.instance_name);
+    setSavedDestinationOnly(settingsRes.destination_only_default);
     setUsers(usersRes.items);
   }
 
@@ -44,6 +51,8 @@ export default function SettingsPage() {
       .then(([settingsRes, usersRes]) => {
         if (cancelled) return;
         setSettings(settingsRes);
+        setSavedInstance(settingsRes.instance_name);
+        setSavedDestinationOnly(settingsRes.destination_only_default);
         setUsers(usersRes.items);
       })
       .catch((err: unknown) => {
@@ -79,7 +88,11 @@ export default function SettingsPage() {
                 destination_only_default: settings.destination_only_default,
               }),
             })
-              .then(() => setMessage("Instance name saved"))
+              .then(() => {
+                setSavedInstance(settings.instance_name);
+                setSavedDestinationOnly(settings.destination_only_default);
+                setMessage("Instance name saved");
+              })
               .catch((err: unknown) => setError(err instanceof Error ? err.message : "Could not save settings"));
           }}
         >
@@ -107,7 +120,12 @@ export default function SettingsPage() {
             <p className="admin-break text-sm text-gray-500">
               Version {settings.version} · data directory {settings.data_dir} · max upload {formatBytes(settings.max_upload_bytes)}
             </p>
-            {isOwner && <button className={`${primaryButtonClass} w-full sm:w-auto`} type="submit">Save</button>}
+            {isOwner && (
+              <div className="flex flex-col gap-2 sm:flex-row sm:items-center">
+                {settingsDirty && <p className="text-sm text-gray-500">Unsaved changes</p>}
+                <button className={`${primaryButtonClass} w-full sm:w-auto`} type="submit" disabled={!settingsDirty}>Save</button>
+              </div>
+            )}
           </div>
         </form>
       )}

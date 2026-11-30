@@ -118,19 +118,21 @@ export function AdminLoginForm() {
                 onChange={(e) => setPassword(e.target.value)}
                 required
                 minLength={8}
-                className={`${fieldClass} pr-11 pl-10`}
+                className={`${fieldClass} pr-12 pl-10`}
+                aria-describedby="password-hint"
               />
               <button
                 type="button"
                 onClick={() => setShowPassword((v) => !v)}
-                className="absolute top-1/2 right-3 -translate-y-1/2 text-gray-400"
+                className="absolute top-1/2 right-1 inline-flex h-11 w-11 -translate-y-1/2 items-center justify-center text-gray-400"
                 aria-label={showPassword ? "Hide password" : "Show password"}
               >
                 {showPassword ? <EyeOff className="h-4 w-4" /> : <Eye className="h-4 w-4" />}
               </button>
             </div>
+            <p id="password-hint" className="mt-1.5 text-xs text-gray-500">{needsSetup ? "Use at least 8 characters. You can change it later in Settings." : "Use the password from setup."}</p>
           </div>
-          {error && <p className="text-sm text-error-500">{error}</p>}
+          {error && <p className="text-sm text-error-500" role="alert">{error}</p>}
           <button
             type="submit"
             disabled={submitting || needsSetup === null}

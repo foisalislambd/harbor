@@ -1,4 +1,8 @@
 import { CopyAgentButton } from "@/components/admin/ui/copy-agent-button";
+import { CopyButton } from "@/components/admin/ui/copy-button";
+import { RelativeTime } from "@/components/admin/ui/relative-time";
+import { SearchableMultiSelect } from "@/components/admin/ui/searchable-select";
+import { useUnsavedChanges } from "@/hooks/use-unsaved-changes";
 import { useAdminToast } from "@/components/admin/ui/admin-toast-provider";
 import { useConfirm } from "@/hooks/use-confirm";
 import { AdminPageHeader, AdminSectionTitle } from "@/components/admin/layout/admin-page-header";
@@ -9,7 +13,6 @@ import { dangerButtonClass, fieldClass, labelClass, primaryButtonClass, quietBut
 import {
   api,
   formatBytes,
-  formatWhen,
   type ApiKey,
   type Backup,
   type Destination,
@@ -33,6 +36,19 @@ function sameIds(left: string[], right: string[]) {
 function savedDestinationNames(project: Project, ids: string[]) {
   const names = ids.map((id) => project.destinations.find((item) => item.id === id)?.name).filter(Boolean);
   return names.length > 0 ? names.join(", ") : "the selected destinations";
+}
+
+function projectSnap(project: Project) {
+  return JSON.stringify({
+    name: project.name,
+    description: project.description,
+    status: project.status,
+    retention_count: project.retention_count,
+    retention_days: project.retention_days,
+    quota_bytes: project.quota_bytes,
+    destination_ids: [...(project.destination_ids ?? [])].sort(),
+    destination_only: project.destination_only,
+  });
 }
 
 function runClass(status: string) {
@@ -69,6 +85,9 @@ export default function ProjectDetailPage() {
   const [savedDestinationOnly, setSavedDestinationOnly] = useState(false);
   const [copying, setCopying] = useState(false);
   const [copyNote, setCopyNote] = useState<string | null>(null);
+  const [baseline, setBaseline] = useState("");
+  const dirty = Boolean(project && baseline && projectSnap(project) !== baseline);
+  useUnsavedChanges(dirty);
 
   async function load() {
     const [projectRes, keyRes, hookRes, scheduleRes, backupRes, destinationRes] = await Promise.all([
@@ -80,6 +99,7 @@ export default function ProjectDetailPage() {
       api<DestinationList>("/api/v1/destinations"),
     ]);
     setProject(projectRes);
+    setBaseline(projectSnap(projectRes));
     setSavedDestinationIDs(projectRes.destination_ids ?? []);
     setSavedDestinationOnly(projectRes.destination_only);
     setKeys(keyRes.items);
@@ -103,6 +123,7 @@ export default function ProjectDetailPage() {
       .then(([projectRes, keyRes, hookRes, scheduleRes, backupRes, destinationRes]) => {
         if (cancelled) return;
         setProject(projectRes);
+        setBaseline(projectSnap(projectRes));
         setSavedDestinationIDs(projectRes.destination_ids ?? []);
         setSavedDestinationOnly(projectRes.destination_only);
         setKeys(keyRes.items);
@@ -139,6 +160,7 @@ export default function ProjectDetailPage() {
         }),
       });
       setProject(updated);
+      setBaseline(projectSnap(updated));
       setSavedDestinationIDs(updated.destination_ids ?? []);
       setSavedDestinationOnly(updated.destination_only);
     } catch (err) {
@@ -236,45 +258,22 @@ export default function ProjectDetailPage() {
               onChange={(e) => setProject({ ...project, quota_bytes: Math.round(Number(e.target.value) * 1024 ** 3) })}
             />
           </label>
-          <fieldset className="block md:col-span-2">
-            <legend className={labelClass}>Destinations</legend>
-            {destinations.length === 0 ? (
-              <p className="text-sm text-gray-500">
-                No destinations yet. Add one on the{" "}
-                <Link to="/destinations" className="font-medium text-brand-600 dark:text-brand-300">Destinations</Link> page.
-              </p>
-            ) : (
-              <div className="grid gap-2 sm:grid-cols-2">
-                {destinations.map((destination) => {
-                  const checked = project.destination_ids.includes(destination.id);
-                  return (
-                    <label key={destination.id} className="flex min-h-11 items-center gap-3 rounded-lg border border-gray-200 px-3 py-2 dark:border-gray-700">
-                      <input
-                        type="checkbox"
-                        className="h-5 w-5 accent-brand-500"
-                        checked={checked}
-                        onChange={() => {
-                          const destination_ids = checked
-                            ? project.destination_ids.filter((id) => id !== destination.id)
-                            : [...project.destination_ids, destination.id];
-                          setProject({ ...project, destination_ids });
-                        }}
-                      />
-                      <ProviderLogo id={destination.provider} />
-                      <span className="min-w-0">
-                        <span className="block truncate text-sm font-medium text-gray-900 dark:text-white">{destination.name}</span>
-                        <span className="block truncate text-xs text-gray-500">{destination.provider_name || destination.provider}</span>
-                      </span>
-                    </label>
-                  );
-                })}
-              </div>
-            )}
-            <p className="mt-1.5 text-xs text-gray-500">
-              Each backup is uploaded to every destination you select. Add one on the{" "}
-              <Link to="/destinations" className="font-medium text-brand-600 dark:text-brand-300">Destinations</Link> page.
-            </p>
-          </fieldset>
+          <div className="md:col-span-2">
+            <SearchableMultiSelect
+              label="Destinations"
+              options={destinations.map((destination) => ({
+                id: destination.id,
+                label: destination.name,
+                keywords: destination.provider_name || destination.provider,
+                icon: <ProviderLogo id={destination.provider} />,
+              }))}
+              value={project.destination_ids ?? []}
+              onChange={(destination_ids) => setProject({ ...project, destination_ids })}
+              placeholder="Search by name or provider"
+              hint="Each backup is uploaded to every destination you select."
+              empty={<>No destinations yet. Add one on the <Link to="/destinations" className="font-medium text-brand-600 dark:text-brand-300">Destinations</Link> page.</>}
+            />
+          </div>
           <label className="flex items-start gap-3 md:col-span-2">
             <input
               type="checkbox"
@@ -292,8 +291,9 @@ export default function ProjectDetailPage() {
           {project.destination_only && project.destination_ids.length === 0 && (
             <p className="text-sm text-error-500 md:col-span-2">Select at least one destination for a destination-only project.</p>
           )}
-          <div className="flex items-end">
-            <button className={`${primaryButtonClass} w-full sm:w-auto`} type="submit" disabled={project.destination_only && project.destination_ids.length === 0}>Save project</button>
+          <div className="flex flex-col items-stretch gap-2 sm:flex-row sm:items-center">
+            {dirty && <p className="text-sm text-gray-500">Unsaved changes</p>}
+            <button className={`${primaryButtonClass} w-full sm:w-auto`} type="submit" disabled={!dirty || (project.destination_only && project.destination_ids.length === 0)}>Save project</button>
           </div>
         </div>
       </form>
@@ -352,8 +352,9 @@ export default function ProjectDetailPage() {
             <CopyAgentButton prompt={agentPrompt(origin, project.name)} />
           </div>
           {freshToken && (
-            <div className="rounded-lg bg-brand-50 px-3 py-2 text-sm break-all text-brand-800 dark:bg-brand-500/10 dark:text-brand-200">
-              {freshToken}
+            <div className="flex items-start gap-2 rounded-lg bg-brand-50 px-3 py-2 text-sm break-all text-brand-800 dark:bg-brand-500/10 dark:text-brand-200">
+              <p className="min-w-0 flex-1">{freshToken}</p>
+              <CopyButton value={freshToken} label="API key" />
             </div>
           )}
           <form onSubmit={createKey} className="flex flex-col gap-2 sm:flex-row sm:items-center">
@@ -365,7 +366,7 @@ export default function ProjectDetailPage() {
               <li key={key.id} className="flex flex-col gap-2 py-3 text-sm sm:flex-row sm:items-center sm:justify-between">
                 <div className="min-w-0">
                   <p className="truncate font-medium text-gray-900 dark:text-white">{key.name}</p>
-                  <p className="admin-break text-xs text-gray-500">{key.prefix}… · {key.scopes} · last used {formatWhen(key.last_used_at)}</p>
+                  <p className="admin-break text-xs text-gray-500">{key.prefix}… · {key.scopes} · last used <RelativeTime value={key.last_used_at} /></p>
                 </div>
                 <button
                   type="button"
@@ -432,9 +433,10 @@ export default function ProjectDetailPage() {
           <div className="admin-card-body space-y-4">
             <AdminSectionTitle icon={WebhookIcon} title="Webhooks" description="Harbor POSTs JSON and signs the body with an X-Harbor-Signature header. The signing secret is shown once." />
             {freshSecret && (
-              <p className="rounded-xl bg-brand-50 p-3 text-xs break-all text-brand-800 dark:bg-brand-500/10 dark:text-brand-200">
-                Signing secret: {freshSecret}
-              </p>
+              <div className="flex items-start gap-2 rounded-xl bg-brand-50 p-3 text-xs break-all text-brand-800 dark:bg-brand-500/10 dark:text-brand-200">
+                <p className="min-w-0 flex-1">Signing secret: {freshSecret}</p>
+                <CopyButton value={freshSecret} label="signing secret" />
+              </div>
             )}
             <form
               className="flex flex-col gap-2"
@@ -497,7 +499,7 @@ export default function ProjectDetailPage() {
                     <span className={`rounded-full px-2 py-0.5 text-xs font-medium capitalize ${runClass(backup.run_status)}`}>{backup.run_status}</span>
                   </span>
                 </span>
-                <span className="shrink-0 text-gray-500">{formatBytes(backup.size_bytes)} · {formatWhen(backup.created_at)}</span>
+                <span className="shrink-0 text-gray-500">{formatBytes(backup.size_bytes)} · <RelativeTime value={backup.created_at} /></span>
               </li>
             ))}
             {backups.length === 0 && <li className="py-2 text-gray-500">Nothing stored for this project yet.</li>}

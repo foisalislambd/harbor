@@ -117,6 +117,7 @@ test("signed-in pages, dialogs, and project detail fit every viewport", async ({
     await page.getByRole("link", { name: /Ledger/ }).click();
     await expect(page).toHaveURL(/\/projects\/[^/]+$/);
     await expect(page.getByRole("heading", { level: 1, name: "Ledger" })).toBeVisible();
+    await expect(page.getByText("No destinations yet")).toBeVisible();
     await assertFits(page, `project ${width}`);
     if (shotWidths.has(width)) await shot(page, `project-${width}`);
   }
@@ -126,6 +127,7 @@ test("signed-in pages, dialogs, and project detail fit every viewport", async ({
   await page.getByRole("button", { name: "New project" }).first().click();
   const projectDialog = page.getByRole("dialog", { name: "New project" });
   await expect(projectDialog).toBeVisible();
+  await expect(projectDialog.getByText("No destinations yet")).toBeVisible();
   await assertFits(page, "new project dialog 360");
   const projectBox = await projectDialog.boundingBox();
   expect(projectBox).toBeTruthy();
