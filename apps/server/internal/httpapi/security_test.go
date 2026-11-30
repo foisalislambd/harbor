@@ -231,6 +231,112 @@ func TestOperatorCannotChangeDestinations(t *testing.T) {
 	}
 }
 
+func TestOperatorCannotAttachDestination(t *testing.T) {
+	dir := t.TempDir()
+	st, err := store.Open(dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { st.Close() })
+	handler := New(config.Config{DataDir: dir, MaxUpload: 1 << 20, SessionTTL: time.Hour}, st).Handler()
+	setup := postJSON(t, handler, "/api/v1/setup", map[string]string{
+		"name": "Ada", "email": "ada@example.com", "password": "correct-horse",
+	}, "")
+	project := postJSON(t, handler, "/api/v1/projects", map[string]any{
+		"name": "Ledger", "retention_count": 5, "retention_days": 0, "quota_bytes": 0,
+	}, cookie(setup))
+	if project.Code != http.StatusCreated {
+		t.Fatalf("project %d %s", project.Code, project.Body.String())
+	}
+	var created store.Project
+	if err := json.Unmarshal(project.Body.Bytes(), &created); err != nil {
+		t.Fatal(err)
+	}
+	destination, err := st.CreateDestination(t.Context(), store.Destination{
+		Name: "Local", Provider: "minio", AccessKeyID: "access-key", Secret: "secret-key",
+		Bucket: "backups", Endpoint: "http://127.0.0.1:9000", KeyPrefix: "harbor",
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	operator := postJSON(t, handler, "/api/v1/users", map[string]string{
+		"name": "Op", "email": "op@example.com", "password": "correct-horse",
+	}, cookie(setup))
+	if operator.Code != http.StatusCreated {
+		t.Fatalf("user %d %s", operator.Code, operator.Body.String())
+	}
+	login := postJSON(t, handler, "/api/v1/auth/login", map[string]string{
+		"email": "op@example.com", "password": "correct-horse",
+	}, "")
+	raw, _ := json.Marshal(map[string]any{
+		"name": created.Name, "description": "", "status": "active",
+		"retention_count": created.RetentionCount, "retention_days": 0, "quota_bytes": 0,
+		"destination_ids": []string{destination.ID},
+	})
+	req := httptest.NewRequest(http.MethodPatch, "/api/v1/projects/"+created.ID, bytes.NewReader(raw))
+	req.Header.Set("Content-Type", "application/json")
+	req.Header.Set("X-Harbor-Request", "1")
+	req.Header.Set("Cookie", cookie(login))
+	res := httptest.NewRecorder()
+	handler.ServeHTTP(res, req)
+	if res.Code != http.StatusForbidden {
+		t.Fatalf("operator bind %d %s", res.Code, res.Body.String())
+	}
+}
+
+func TestSessionDownloadRequiresBrowserHeader(t *testing.T) {
+	handler := newTestAPI(t).Handler()
+	setup := postJSON(t, handler, "/api/v1/setup", map[string]string{
+		"name": "Ada", "email": "ada@example.com", "password": "correct-horse",
+	}, "")
+	bare := httptest.NewRequest(http.MethodGet, "/api/v1/backups/bak_missing/download", nil)
+	bare.Header.Set("Cookie", cookie(setup))
+	noHeader := httptest.NewRecorder()
+	handler.ServeHTTP(noHeader, bare)
+	if noHeader.Code != http.StatusForbidden {
+		t.Fatalf("cookie download %d %s", noHeader.Code, noHeader.Body.String())
+	}
+	with := httptest.NewRequest(http.MethodGet, "/api/v1/backups/bak_missing/download", nil)
+	with.Header.Set("Cookie", cookie(setup))
+	with.Header.Set("X-Harbor-Request", "1")
+	missing := httptest.NewRecorder()
+	handler.ServeHTTP(missing, with)
+	if missing.Code != http.StatusNotFound {
+		t.Fatalf("header download %d %s", missing.Code, missing.Body.String())
+	}
+}
+
+func TestReadKeyCannotReplicate(t *testing.T) {
+	handler := newTestAPI(t).Handler()
+	setup := postJSON(t, handler, "/api/v1/setup", map[string]string{
+		"name": "Ada", "email": "ada@example.com", "password": "correct-horse",
+	}, "")
+	project := postJSON(t, handler, "/api/v1/projects", map[string]any{
+		"name": "Ledger", "retention_count": 5, "retention_days": 0, "quota_bytes": 0,
+	}, cookie(setup))
+	var created store.Project
+	if err := json.Unmarshal(project.Body.Bytes(), &created); err != nil {
+		t.Fatal(err)
+	}
+	keyRes := postJSON(t, handler, "/api/v1/projects/"+created.ID+"/keys", map[string]string{
+		"name": "reader", "scopes": "backup:read",
+	}, cookie(setup))
+	if keyRes.Code != http.StatusCreated {
+		t.Fatalf("key %d %s", keyRes.Code, keyRes.Body.String())
+	}
+	var key store.APIKey
+	if err := json.Unmarshal(keyRes.Body.Bytes(), &key); err != nil {
+		t.Fatal(err)
+	}
+	req := httptest.NewRequest(http.MethodPost, "/api/v1/backups/bak_missing/replicate", nil)
+	req.Header.Set("Authorization", "Bearer "+key.Token)
+	res := httptest.NewRecorder()
+	handler.ServeHTTP(res, req)
+	if res.Code != http.StatusForbidden {
+		t.Fatalf("read replicate %d %s", res.Code, res.Body.String())
+	}
+}
+
 func newTestAPI(t *testing.T) *API {
 	t.Helper()
 	dir := t.TempDir()

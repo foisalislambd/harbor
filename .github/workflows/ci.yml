@@ -24,7 +24,7 @@ jobs:
           test -z "$(gofmt -l .)"
       - name: Test
         working-directory: apps/server
-        run: go test ./...
+        run: go test -race ./...
       - name: Vulnerability scan
         working-directory: apps/server
         run: go run golang.org/x/vuln/cmd/govulncheck@latest ./...
@@ -41,7 +41,27 @@ jobs:
           cache-dependency-path: apps/panel/package-lock.json
       - name: Install and typecheck
         working-directory: apps/panel
-        run: npm ci && npx tsc -b --pretty false && npm run lint && node --experimental-strip-types --test src/lib/api-error.test.ts && npm audit --omit=dev
+        run: npm ci && npx tsc -b --pretty false && npm run lint && npm test && node --experimental-strip-types --test src/lib/api-error.test.ts && npm audit --omit=dev
+
+  e2e:
+    name: Panel smoke
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        with:
+          go-version: '1.26.11'
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: apps/panel/package-lock.json
+      - name: Install, build, and smoke test
+        working-directory: apps/panel
+        run: |
+          npm ci
+          npx playwright install --with-deps chromium
+          npm run test:e2e
 
   release:
     name: Release and Docker image

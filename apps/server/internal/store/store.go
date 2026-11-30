@@ -181,6 +181,7 @@ type Audit struct {
 
 type BackupFilter struct {
 	ProjectID string
+	Kind      string
 	Query     string
 	Limit     int
 	Offset    int
@@ -192,6 +193,7 @@ type Stats struct {
 	StorageBytes     int64    `json:"storage_bytes"`
 	BackupsLast24h   int      `json:"backups_last_24h"`
 	OverdueSchedules int      `json:"overdue_schedules"`
+	FailedCopies     int      `json:"failed_copies"`
 	RecentBackups    []Backup `json:"recent_backups"`
 	RecentActivity   []Audit  `json:"recent_activity"`
 }
@@ -859,7 +861,8 @@ func (s *Store) Usage(ctx context.Context, projectID string) (int64, error) {
 }
 
 func (s *Store) CreateBackup(ctx context.Context, b Backup) (Backup, error) {
-	tx, err := s.db.BeginTx(ctx, nil)
+	// Immediate lock so two uploads cannot both pass the quota check.
+	tx, err := s.db.BeginTx(ctx, &sql.TxOptions{Isolation: sql.LevelSerializable})
 	if err != nil {
 		return Backup{}, err
 	}
@@ -932,9 +935,10 @@ func (s *Store) ListBackups(ctx context.Context, f BackupFilter) ([]Backup, int,
 		f.Offset = 0
 	}
 	q := strings.TrimSpace(f.Query)
+	kind := strings.TrimSpace(f.Kind)
 	like := "%" + escapeLike(q) + "%"
-	where := `WHERE (? = '' OR b.project_id = ?) AND (? = '' OR b.name LIKE ? ESCAPE '\' OR b.filename LIKE ? ESCAPE '\' OR b.source LIKE ? ESCAPE '\' OR b.tags LIKE ? ESCAPE '\' OR b.checksum_sha256 LIKE ? ESCAPE '\')`
-	args := []any{f.ProjectID, f.ProjectID, q, like, like, like, like, like}
+	where := `WHERE (? = '' OR b.project_id = ?) AND (? = '' OR b.kind = ?) AND (? = '' OR b.name LIKE ? ESCAPE '\' OR b.filename LIKE ? ESCAPE '\' OR b.source LIKE ? ESCAPE '\' OR b.tags LIKE ? ESCAPE '\' OR b.checksum_sha256 LIKE ? ESCAPE '\')`
+	args := []any{f.ProjectID, f.ProjectID, kind, kind, q, like, like, like, like, like}
 	var total int
 	if err := s.db.QueryRowContext(ctx, `SELECT COUNT(*) FROM backups b `+where, args...).Scan(&total); err != nil {
 		return nil, 0, err
@@ -1285,18 +1289,22 @@ func (s *Store) AddAudit(ctx context.Context, actor, action, target, meta string
 		id.New("aud_"), actor, action, target, meta, Now())
 }
 
-func (s *Store) ListAudit(ctx context.Context, limit, offset int) ([]Audit, int, error) {
+func (s *Store) ListAudit(ctx context.Context, query string, limit, offset int) ([]Audit, int, error) {
 	if limit <= 0 || limit > 200 {
 		limit = 50
 	}
 	if offset < 0 {
 		offset = 0
 	}
+	q := strings.TrimSpace(query)
+	like := "%" + escapeLike(q) + "%"
+	where := `WHERE (? = '' OR action LIKE ? ESCAPE '\' OR actor LIKE ? ESCAPE '\' OR target LIKE ? ESCAPE '\' OR meta LIKE ? ESCAPE '\')`
+	args := []any{q, like, like, like, like}
 	var total int
-	if err := s.db.QueryRowContext(ctx, `SELECT COUNT(*) FROM audit_logs`).Scan(&total); err != nil {
+	if err := s.db.QueryRowContext(ctx, `SELECT COUNT(*) FROM audit_logs `+where, args...).Scan(&total); err != nil {
 		return nil, 0, err
 	}
-	rows, err := s.db.QueryContext(ctx, `SELECT id, actor, action, target, meta, created_at FROM audit_logs ORDER BY created_at DESC, id DESC LIMIT ? OFFSET ?`, limit, offset)
+	rows, err := s.db.QueryContext(ctx, `SELECT id, actor, action, target, meta, created_at FROM audit_logs `+where+` ORDER BY created_at DESC, id DESC LIMIT ? OFFSET ?`, append(args, limit, offset)...)
 	if err != nil {
 		return nil, 0, err
 	}
@@ -1341,6 +1349,9 @@ func (s *Store) Stats(ctx context.Context) (Stats, error) {
 	if err := s.db.QueryRowContext(ctx, `SELECT COUNT(*) FROM backups WHERE created_at >= ?`, since).Scan(&st.BackupsLast24h); err != nil {
 		return st, err
 	}
+	if err := s.db.QueryRowContext(ctx, `SELECT COUNT(*) FROM replicas WHERE status = 'failed'`).Scan(&st.FailedCopies); err != nil {
+		return st, err
+	}
 	schedules, err := s.ListSchedules(ctx, "")
 	if err != nil {
 		return st, err
@@ -1355,7 +1366,7 @@ func (s *Store) Stats(ctx context.Context) (Stats, error) {
 		return st, err
 	}
 	st.RecentBackups = recent
-	activity, _, err := s.ListAudit(ctx, 5, 0)
+	activity, _, err := s.ListAudit(ctx, "", 5, 0)
 	if err != nil {
 		return st, err
 	}
@@ -1588,6 +1599,73 @@ func (s *Store) GetDestination(ctx context.Context, destinationID string) (Desti
 	d.Secret = plain
 	d.UsedBytes, err = s.DestinationUsage(ctx, d.ID)
 	return d, err
+}
+
+// QueueDestinationDeletes records remote objects that should be removed when
+// this destination goes away. Objects still stored by another destination in
+// the same bucket are left in place. The destination row stays until the
+// caller finishes those deletes.
+func (s *Store) QueueDestinationDeletes(ctx context.Context, destinationID string) error {
+	tx, err := s.db.BeginTx(ctx, nil)
+	if err != nil {
+		return err
+	}
+	defer tx.Rollback()
+	var exists int
+	if err := tx.QueryRowContext(ctx, `SELECT COUNT(*) FROM destinations WHERE id = ?`, destinationID).Scan(&exists); err != nil {
+		return err
+	}
+	if exists == 0 {
+		return ErrNotFound
+	}
+	var only int
+	if err := tx.QueryRowContext(ctx, `SELECT COUNT(*) FROM projects p
+		WHERE p.destination_only = 1
+		AND EXISTS (SELECT 1 FROM project_destinations pd WHERE pd.project_id = p.id AND pd.destination_id = ?)
+		AND (SELECT COUNT(*) FROM project_destinations pd WHERE pd.project_id = p.id) = 1`, destinationID).Scan(&only); err != nil {
+		return err
+	}
+	if only > 0 {
+		return ErrLastDestination
+	}
+	rows, err := tx.QueryContext(ctx, `SELECT DISTINCT r.object_key
+		FROM replicas r
+		WHERE r.destination_id = ? AND r.status = 'synced'
+		AND NOT EXISTS (
+			SELECT 1 FROM replicas other
+			JOIN destinations d ON d.id = other.destination_id
+			JOIN destinations target ON target.id = ?
+			WHERE other.status = 'synced'
+			AND other.object_key = r.object_key
+			AND other.destination_id != r.destination_id
+			AND d.provider = target.provider
+			AND COALESCE(NULLIF(d.account_id, ''), d.access_key_id) = COALESCE(NULLIF(target.account_id, ''), target.access_key_id)
+			AND d.bucket = target.bucket
+		)`, destinationID, destinationID)
+	if err != nil {
+		return err
+	}
+	defer rows.Close()
+	now := Now()
+	for rows.Next() {
+		var key string
+		if err := rows.Scan(&key); err != nil {
+			return err
+		}
+		if _, err := tx.ExecContext(ctx, `INSERT OR IGNORE INTO remote_deletes (destination_id, object_key, created_at) VALUES (?, ?, ?)`, destinationID, key, now); err != nil {
+			return err
+		}
+	}
+	if err := rows.Err(); err != nil {
+		return err
+	}
+	return tx.Commit()
+}
+
+func (s *Store) CountRemoteDeletes(ctx context.Context, destinationID string) (int, error) {
+	var n int
+	err := s.db.QueryRowContext(ctx, `SELECT COUNT(*) FROM remote_deletes WHERE destination_id = ?`, destinationID).Scan(&n)
+	return n, err
 }
 
 func (s *Store) DeleteDestination(ctx context.Context, destinationID string) error {

@@ -1,4 +1,6 @@
 import { CopyAgentButton } from "@/components/admin/ui/copy-agent-button";
+import { useAdminToast } from "@/components/admin/ui/admin-toast-provider";
+import { useConfirm } from "@/hooks/use-confirm";
 import { AdminPageHeader, AdminSectionTitle } from "@/components/admin/layout/admin-page-header";
 import { ProviderLogo } from "@/components/provider-logo";
 import { AdminLoading } from "@/components/admin/ui/admin-loading";
@@ -40,6 +42,8 @@ function runClass(status: string) {
 }
 
 export default function ProjectDetailPage() {
+  const { toast } = useAdminToast();
+  const { confirm, dialog } = useConfirm();
   const { projectId = "" } = useParams();
   const navigate = useNavigate();
   const origin = useExampleOrigin();
@@ -152,6 +156,7 @@ export default function ProjectDetailPage() {
       });
       setFreshToken(key.token ?? null);
       setKeyName("");
+      toast({ title: "API key created", description: "Copy it now. Harbor will not show it again." });
       await load();
     } catch (err) {
       setError(err instanceof Error ? err.message : "Could not create key");
@@ -163,6 +168,7 @@ export default function ProjectDetailPage() {
 
   return (
     <div className="admin-content space-y-6">
+      {dialog}
       <AdminPageHeader
         title={project.name}
         actions={
@@ -170,10 +176,16 @@ export default function ProjectDetailPage() {
             type="button"
             className={solidDangerButtonClass}
             onClick={() => {
-              if (!confirm(`Delete ${project.name} and every backup in it?`)) return;
-              void api(`/api/v1/projects/${project.id}`, { method: "DELETE" })
-                .then(() => navigate("/projects"))
-                .catch((err: unknown) => setError(err instanceof Error ? err.message : "Could not delete project"));
+              confirm({
+                title: `Delete ${project.name}?`,
+                description: "Every backup in this project is deleted. Remote copies are removed when nothing else needs them.",
+                confirmLabel: "Delete project",
+                onConfirm: () => {
+                  void api(`/api/v1/projects/${project.id}`, { method: "DELETE" })
+                    .then(() => navigate("/projects"))
+                    .catch((err: unknown) => setError(err instanceof Error ? err.message : "Could not delete project"));
+                },
+              });
             }}
           >
             <Trash2 className="h-4 w-4" aria-hidden />
@@ -236,10 +248,10 @@ export default function ProjectDetailPage() {
                 {destinations.map((destination) => {
                   const checked = project.destination_ids.includes(destination.id);
                   return (
-                    <label key={destination.id} className="flex items-center gap-3 rounded-lg border border-gray-200 px-3 py-2 dark:border-gray-700">
+                    <label key={destination.id} className="flex min-h-11 items-center gap-3 rounded-lg border border-gray-200 px-3 py-2 dark:border-gray-700">
                       <input
                         type="checkbox"
-                        className="h-4 w-4 accent-brand-500"
+                        className="h-5 w-5 accent-brand-500"
                         checked={checked}
                         onChange={() => {
                           const destination_ids = checked
@@ -266,7 +278,7 @@ export default function ProjectDetailPage() {
           <label className="flex items-start gap-3 md:col-span-2">
             <input
               type="checkbox"
-              className="mt-1 h-4 w-4 accent-brand-500"
+              className="mt-1 h-5 w-5 accent-brand-500"
               checked={project.destination_only}
               onChange={(e) => setProject({ ...project, destination_only: e.target.checked })}
             />
@@ -281,7 +293,7 @@ export default function ProjectDetailPage() {
             <p className="text-sm text-error-500 md:col-span-2">Select at least one destination for a destination-only project.</p>
           )}
           <div className="flex items-end">
-            <button className={primaryButtonClass} type="submit" disabled={project.destination_only && project.destination_ids.length === 0}>Save project</button>
+            <button className={`${primaryButtonClass} w-full sm:w-auto`} type="submit" disabled={project.destination_only && project.destination_ids.length === 0}>Save project</button>
           </div>
         </div>
       </form>
@@ -346,14 +358,14 @@ export default function ProjectDetailPage() {
           )}
           <form onSubmit={createKey} className="flex flex-col gap-2 sm:flex-row sm:items-center">
             <input className={`${fieldClass} sm:max-w-xs`} placeholder="Key name" required value={keyName} onChange={(e) => setKeyName(e.target.value)} />
-            <button className={`${primaryButtonClass} shrink-0`} type="submit">Create key</button>
+            <button className={`${primaryButtonClass} w-full shrink-0 sm:w-auto`} type="submit">Create key</button>
           </form>
           <ul className="divide-y divide-gray-100 dark:divide-gray-800">
             {slicePage(keys, keyPage, SECTION_PAGE_SIZE).rows.map((key) => (
-              <li key={key.id} className="flex items-center justify-between gap-3 py-3 text-sm">
-                <div>
-                  <p className="font-medium text-gray-900 dark:text-white">{key.name}</p>
-                  <p className="text-xs text-gray-500">{key.prefix}… · {key.scopes} · last used {formatWhen(key.last_used_at)}</p>
+              <li key={key.id} className="flex flex-col gap-2 py-3 text-sm sm:flex-row sm:items-center sm:justify-between">
+                <div className="min-w-0">
+                  <p className="truncate font-medium text-gray-900 dark:text-white">{key.name}</p>
+                  <p className="admin-break text-xs text-gray-500">{key.prefix}… · {key.scopes} · last used {formatWhen(key.last_used_at)}</p>
                 </div>
                 <button
                   type="button"
@@ -397,8 +409,8 @@ export default function ProjectDetailPage() {
             </form>
             <ul className="space-y-2 text-sm">
               {slicePage(schedules, schedulePage, SECTION_PAGE_SIZE).rows.map((schedule) => (
-                <li key={schedule.id} className="flex items-center justify-between gap-2">
-                  <span>
+                <li key={schedule.id} className="flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between">
+                  <span className="admin-break min-w-0">
                     {schedule.name} · every {schedule.interval_hours}h · {schedule.overdue ? "overdue" : "on time"}
                   </span>
                   <button type="button" className={dangerButtonClass} onClick={() => void api(`/api/v1/projects/${projectId}/schedules/${schedule.id}`, { method: "DELETE" }).then(load).catch((err: unknown) => setError(err instanceof Error ? err.message : "Could not remove schedule"))}>
@@ -444,8 +456,8 @@ export default function ProjectDetailPage() {
             <ul className="space-y-3 text-sm">
               {slicePage(hooks, hookPage, SECTION_PAGE_SIZE).rows.map((hook) => (
                 <li key={hook.id} className="space-y-1">
-                  <div className="flex items-center justify-between gap-2">
-                    <span className="truncate">{hook.url}</span>
+                  <div className="flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between">
+                    <span className="admin-break min-w-0">{hook.url}</span>
                     <button type="button" className={dangerButtonClass} onClick={() => void api(`/api/v1/projects/${projectId}/webhooks/${hook.id}`, { method: "DELETE" }).then(load).catch((err: unknown) => setError(err instanceof Error ? err.message : "Could not remove webhook"))}>
                       Remove
                     </button>
@@ -477,11 +489,13 @@ export default function ProjectDetailPage() {
           />
           <ul className="mt-3 divide-y divide-gray-100 text-sm dark:divide-gray-800">
             {backups.map((backup) => (
-              <li key={backup.id} className="flex justify-between gap-3 py-2">
-                <span className="min-w-0 truncate">
-                  {backup.name}
-                  {backup.destination_only && <span className="ml-2 rounded-full bg-brand-50 px-2 py-0.5 text-xs font-medium text-brand-700 dark:bg-brand-500/15 dark:text-brand-200">Destination only</span>}
-                  <span className={`ml-2 rounded-full px-2 py-0.5 text-xs font-medium capitalize ${runClass(backup.run_status)}`}>{backup.run_status}</span>
+              <li key={backup.id} className="flex flex-col gap-1 py-2 sm:flex-row sm:items-center sm:justify-between sm:gap-3">
+                <span className="min-w-0">
+                  <span className="block truncate">{backup.name}</span>
+                  <span className="mt-1 flex flex-wrap gap-1">
+                    {backup.destination_only && <span className="rounded-full bg-brand-50 px-2 py-0.5 text-xs font-medium text-brand-700 dark:bg-brand-500/15 dark:text-brand-200">Destination only</span>}
+                    <span className={`rounded-full px-2 py-0.5 text-xs font-medium capitalize ${runClass(backup.run_status)}`}>{backup.run_status}</span>
+                  </span>
                 </span>
                 <span className="shrink-0 text-gray-500">{formatBytes(backup.size_bytes)} · {formatWhen(backup.created_at)}</span>
               </li>

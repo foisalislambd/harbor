@@ -30,7 +30,7 @@ export default function GuidePage() {
           <h2 className="text-base font-semibold text-gray-900 dark:text-white">Harbor CLI</h2>
           <pre className="admin-code">{cli}</pre>
           <h2 className="text-base font-semibold text-gray-900 dark:text-white">Other calls with the same key</h2>
-          <ul className="list-disc space-y-1 pl-5">
+          <ul className="admin-break list-disc space-y-1 pl-5">
             <li>GET {origin}/api/v1/backups</li>
             <li>GET {origin}/api/v1/backups/:id</li>
             <li>GET {origin}/api/v1/backups/:id/download</li>

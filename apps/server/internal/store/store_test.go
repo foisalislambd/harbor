@@ -7,6 +7,7 @@ import (
 	"os"
 	"path/filepath"
 	"strings"
+	"sync"
 	"testing"
 )
 
@@ -192,6 +193,117 @@ func TestDeleteProjectDropsBackupsAndBlob(t *testing.T) {
 	}
 	if _, err := os.Stat(mustPath(t, st, sum)); !os.IsNotExist(err) {
 		t.Fatalf("blob remained: %v", err)
+	}
+}
+
+func TestConcurrentUploadsRespectQuota(t *testing.T) {
+	st := openStore(t)
+	ctx := context.Background()
+	project, err := st.CreateProject(ctx, "Quota", "", 0, 0, 10)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var wg sync.WaitGroup
+	var mu sync.Mutex
+	saved, rejected := 0, 0
+	for i := 0; i < 2; i++ {
+		wg.Add(1)
+		go func(i int) {
+			defer wg.Done()
+			sum := strings.Repeat("ab", 32)
+			if i == 1 {
+				sum = strings.Repeat("cd", 32)
+			}
+			_, err := st.CreateBackup(ctx, Backup{
+				ProjectID: project.ID, Name: "n", Filename: "f.bin", Kind: "archive",
+				SizeBytes: 8, Checksum: sum, ContentType: "application/octet-stream",
+			})
+			mu.Lock()
+			defer mu.Unlock()
+			switch {
+			case err == nil:
+				saved++
+			case errors.Is(err, ErrQuota):
+				rejected++
+			default:
+				t.Errorf("backup: %v", err)
+			}
+		}(i)
+	}
+	wg.Wait()
+	if saved != 1 || rejected != 1 {
+		t.Fatalf("saved %d rejected %d", saved, rejected)
+	}
+	used, err := st.Usage(ctx, project.ID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if used != 8 {
+		t.Fatalf("usage %d", used)
+	}
+}
+
+func TestQueueDestinationDeletesSkipsSharedObjects(t *testing.T) {
+	st := openStore(t)
+	ctx := context.Background()
+	project, err := st.CreateProject(ctx, "Copies", "", 0, 0, 0)
+	if err != nil {
+		t.Fatal(err)
+	}
+	sharedSum := strings.Repeat("e", 64)
+	onlySum := strings.Repeat("f", 64)
+	sharedBackup, err := st.CreateBackup(ctx, Backup{
+		ProjectID: project.ID, Name: "shared", Filename: "f.bin", Kind: "archive",
+		SizeBytes: 4, Checksum: sharedSum, ContentType: "application/octet-stream",
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	onlyBackup, err := st.CreateBackup(ctx, Backup{
+		ProjectID: project.ID, Name: "only", Filename: "g.bin", Kind: "files",
+		SizeBytes: 4, Checksum: onlySum, ContentType: "application/octet-stream",
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	shared := Destination{Name: "A", Provider: "minio", AccessKeyID: "same", Secret: "secret-key", Bucket: "backups", Endpoint: "http://127.0.0.1:9000", KeyPrefix: "harbor"}
+	left, err := st.CreateDestination(ctx, shared)
+	if err != nil {
+		t.Fatal(err)
+	}
+	shared.Name = "B"
+	right, err := st.CreateDestination(ctx, shared)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := st.UpsertReplica(ctx, sharedBackup.ID, Replica{DestinationID: left.ID, ObjectKey: "blobs/shared", Status: "synced", SizeBytes: 4}); err != nil {
+		t.Fatal(err)
+	}
+	if err := st.UpsertReplica(ctx, sharedBackup.ID, Replica{DestinationID: right.ID, ObjectKey: "blobs/shared", Status: "synced", SizeBytes: 4}); err != nil {
+		t.Fatal(err)
+	}
+	if err := st.UpsertReplica(ctx, onlyBackup.ID, Replica{DestinationID: left.ID, ObjectKey: "blobs/only-left", Status: "synced", SizeBytes: 4}); err != nil {
+		t.Fatal(err)
+	}
+	if err := st.QueueDestinationDeletes(ctx, left.ID); err != nil {
+		t.Fatal(err)
+	}
+	n, err := st.CountRemoteDeletes(ctx, left.ID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if n != 1 {
+		t.Fatalf("queued %d, want the unshared object only", n)
+	}
+	if _, err := st.GetDestination(ctx, left.ID); err != nil {
+		t.Fatal(err)
+	}
+	items, err := st.ListRemoteDeletes(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(items) != 1 || items[0].ObjectKey != "blobs/only-left" {
+		t.Fatalf("queue %#v", items)
 	}
 }
 

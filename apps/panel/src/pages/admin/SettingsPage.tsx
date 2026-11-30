@@ -1,5 +1,7 @@
 import { AdminPageHeader, AdminSectionTitle } from "@/components/admin/layout/admin-page-header";
+import { useAdminToast } from "@/components/admin/ui/admin-toast-provider";
 import { AdminLoading } from "@/components/admin/ui/admin-loading";
+import { useConfirm } from "@/hooks/use-confirm";
 import { AdminPagination } from "@/components/admin/ui/admin-pagination";
 import { useAdminAuth } from "@/components/admin/auth/admin-auth-provider";
 import { dangerButtonClass, fieldClass, labelClass, primaryButtonClass } from "@/lib/fields";
@@ -9,6 +11,8 @@ import { KeyRound, Server, Users } from "lucide-react";
 import { useEffect, useState } from "react";
 
 export default function SettingsPage() {
+  const { toast } = useAdminToast();
+  const { confirm, dialog } = useConfirm();
   const { admin } = useAdminAuth();
   const isOwner = admin?.role === "owner";
   const [settings, setSettings] = useState<Settings | null>(null);
@@ -54,6 +58,7 @@ export default function SettingsPage() {
 
   return (
     <div className="admin-content space-y-6">
+      {dialog}
       <AdminPageHeader
         title="Settings"
       />
@@ -87,7 +92,7 @@ export default function SettingsPage() {
             <label className="flex items-start gap-3">
               <input
                 type="checkbox"
-                className="mt-1 h-4 w-4 accent-brand-500"
+                className="mt-1 h-5 w-5 accent-brand-500"
                 checked={settings.destination_only_default}
                 disabled={!isOwner}
                 onChange={(e) => setSettings({ ...settings, destination_only_default: e.target.checked })}
@@ -99,10 +104,10 @@ export default function SettingsPage() {
                 </span>
               </span>
             </label>
-            <p className="text-sm text-gray-500">
+            <p className="admin-break text-sm text-gray-500">
               Version {settings.version} · data directory {settings.data_dir} · max upload {formatBytes(settings.max_upload_bytes)}
             </p>
-            {isOwner && <button className={primaryButtonClass} type="submit">Save</button>}
+            {isOwner && <button className={`${primaryButtonClass} w-full sm:w-auto`} type="submit">Save</button>}
           </div>
         </form>
       )}
@@ -120,6 +125,7 @@ export default function SettingsPage() {
               setCurrentPassword("");
               setNextPassword("");
               setMessage("Password updated");
+              toast({ title: "Password updated" });
             })
             .catch((err: unknown) => setError(err instanceof Error ? err.message : "Could not update password"));
         }}
@@ -127,10 +133,16 @@ export default function SettingsPage() {
         <div className="admin-card-body space-y-4">
           <AdminSectionTitle icon={KeyRound} title="Your password" description="Use at least 8 characters." />
           <div className="grid max-w-xl gap-3 md:grid-cols-2">
-            <input className={fieldClass} type="password" placeholder="Current password" value={currentPassword} onChange={(e) => setCurrentPassword(e.target.value)} required />
-            <input className={fieldClass} type="password" placeholder="New password" minLength={8} value={nextPassword} onChange={(e) => setNextPassword(e.target.value)} required />
+            <label className="block">
+              <span className={labelClass}>Current password</span>
+              <input className={fieldClass} type="password" autoComplete="current-password" value={currentPassword} onChange={(e) => setCurrentPassword(e.target.value)} required />
+            </label>
+            <label className="block">
+              <span className={labelClass}>New password</span>
+              <input className={fieldClass} type="password" autoComplete="new-password" minLength={8} value={nextPassword} onChange={(e) => setNextPassword(e.target.value)} required />
+            </label>
           </div>
-          <button className={primaryButtonClass} type="submit">Update password</button>
+          <button className={`${primaryButtonClass} w-full sm:w-auto`} type="submit">Update password</button>
         </div>
       </form>
 
@@ -139,7 +151,7 @@ export default function SettingsPage() {
           <AdminSectionTitle icon={Users} title="Team" description="Owners can add and remove panel users." />
           {isOwner && (
           <form
-            className="grid gap-3 md:grid-cols-4"
+            className="grid gap-3 sm:grid-cols-2 xl:grid-cols-4"
             onSubmit={(e) => {
               e.preventDefault();
               setError(null);
@@ -154,28 +166,47 @@ export default function SettingsPage() {
               }).catch((err: unknown) => setError(err instanceof Error ? err.message : "Could not add user"));
             }}
           >
-            <input className={fieldClass} placeholder="Name" value={name} onChange={(e) => setName(e.target.value)} required />
-            <input className={fieldClass} type="email" placeholder="Email" value={email} onChange={(e) => setEmail(e.target.value)} required />
-            <input className={fieldClass} type="password" placeholder="Password" minLength={8} value={password} onChange={(e) => setPassword(e.target.value)} required />
-            <button className={primaryButtonClass} type="submit">Add user</button>
+            <label className="block">
+              <span className={labelClass}>Name</span>
+              <input className={fieldClass} value={name} onChange={(e) => setName(e.target.value)} required />
+            </label>
+            <label className="block">
+              <span className={labelClass}>Email</span>
+              <input className={fieldClass} type="email" autoComplete="off" value={email} onChange={(e) => setEmail(e.target.value)} required />
+            </label>
+            <label className="block">
+              <span className={labelClass}>Password</span>
+              <input className={fieldClass} type="password" autoComplete="new-password" minLength={8} value={password} onChange={(e) => setPassword(e.target.value)} required />
+            </label>
+            <button className={`${primaryButtonClass} w-full sm:col-span-2 xl:col-span-1 xl:w-auto xl:self-end`} type="submit">Add user</button>
           </form>
           )}
           <ul className="divide-y divide-gray-100 dark:divide-gray-800">
             {slicePage(users, userPage, SECTION_PAGE_SIZE).rows.map((user) => (
-              <li key={user.id} className="flex items-center justify-between py-3 text-sm">
-                <span>
-                  <span className="font-medium text-gray-900 dark:text-white">{user.name}</span>
-                  <span className="text-gray-500"> · {user.email} · {user.role}</span>
+              <li key={user.id} className="flex flex-col gap-2 py-3 text-sm sm:flex-row sm:items-center sm:justify-between">
+                <span className="min-w-0">
+                  <span className="block font-medium text-gray-900 dark:text-white">{user.name}</span>
+                  <span className="admin-break block text-gray-500">{user.email} · {user.role}</span>
                 </span>
                 {isOwner && user.id !== admin?.id && (
                   <button
                     type="button"
                     className={dangerButtonClass}
                     onClick={() => {
-                      setError(null);
-                      void api(`/api/v1/users/${user.id}`, { method: "DELETE" })
-                        .then(load)
-                        .catch((err: unknown) => setError(err instanceof Error ? err.message : "Could not remove user"));
+                      confirm({
+                        title: `Remove ${user.name}?`,
+                        description: `${user.email} will no longer be able to sign in.`,
+                        confirmLabel: "Remove",
+                        onConfirm: () => {
+                          setError(null);
+                          void api(`/api/v1/users/${user.id}`, { method: "DELETE" })
+                            .then(() => {
+                              toast({ title: "User removed", description: user.email });
+                              return load();
+                            })
+                            .catch((err: unknown) => setError(err instanceof Error ? err.message : "Could not remove user"));
+                        },
+                      });
                     }}
                   >
                     Remove

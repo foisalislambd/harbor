@@ -8,6 +8,7 @@ import DestinationNewPage from "@/pages/admin/DestinationNewPage";
 import DestinationsPage from "@/pages/admin/DestinationsPage";
 import GuidePage from "@/pages/admin/GuidePage";
 import LoginPage from "@/pages/admin/LoginPage";
+import NotFoundPage from "@/pages/admin/NotFoundPage";
 import ProjectDetailPage from "@/pages/admin/ProjectDetailPage";
 import ProjectsPage from "@/pages/admin/ProjectsPage";
 import SettingsPage from "@/pages/admin/SettingsPage";
@@ -30,6 +31,7 @@ export const zenPanelAdminRoute = (
       <Route path="activity" element={<ActivityPage />} />
       <Route path="guide" element={<GuidePage />} />
       <Route path="settings" element={<SettingsPage />} />
+      <Route path="*" element={<NotFoundPage />} />
     </Route>
   </Route>
 );

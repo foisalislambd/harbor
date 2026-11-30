@@ -53,7 +53,7 @@ export function AdminLoginForm() {
   }
 
   return (
-    <div className="flex min-h-dvh flex-col justify-center px-5 py-10 sm:px-10 lg:px-14 xl:px-16">
+    <div className="flex min-h-dvh flex-col justify-center px-4 py-16 sm:px-10 lg:px-14 xl:px-16">
       <div className="mx-auto w-full max-w-[400px]">
         <BrandMark className="mb-6 h-11 w-11 lg:hidden" />
         <h1 className="text-2xl font-semibold tracking-tight text-gray-900 dark:text-white sm:text-[1.75rem]">

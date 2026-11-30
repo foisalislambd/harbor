@@ -116,12 +116,12 @@ export function TelegramSignIn({
   }
 
   return (
-    <div className="fixed inset-0 z-50 flex items-end justify-center bg-gray-950/40 p-4 sm:items-center" onClick={onClose}>
+    <div className="fixed inset-0 z-50 flex items-end justify-center bg-gray-950/40 p-0 sm:items-center sm:p-4" onClick={onClose}>
     <div
       role="dialog"
       aria-modal="true"
       aria-labelledby={titleID}
-      className="admin-card admin-dialog max-h-[90dvh] w-full max-w-md overflow-y-auto"
+      className="admin-card admin-dialog max-h-[92dvh] w-full max-w-md overflow-y-auto rounded-t-2xl sm:rounded-xl"
       onClick={(event) => event.stopPropagation()}
     >
     <div className="admin-card-body space-y-4">
@@ -130,7 +130,7 @@ export function TelegramSignIn({
           <h3 id={titleID} className="text-lg font-semibold text-gray-900 dark:text-white">Sign in</h3>
           <p className="mt-1 text-sm text-gray-500">{name}</p>
         </div>
-        <button type="button" onClick={onClose} aria-label="Close" className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg text-gray-500 hover:bg-gray-100 dark:text-gray-300 dark:hover:bg-white/10">
+        <button type="button" onClick={onClose} aria-label="Close" className="flex h-11 w-11 shrink-0 items-center justify-center rounded-lg text-gray-500 hover:bg-gray-100 dark:text-gray-300 dark:hover:bg-white/10">
           <X className="h-4 w-4" />
         </button>
       </div>
@@ -153,7 +153,7 @@ export function TelegramSignIn({
             <span className="sr-only">Cloud password</span>
             <input className={fieldClass} type="password" value={password} onChange={(e) => setPassword(e.target.value)} placeholder="Cloud password" required autoComplete="current-password" />
           </label>
-          <button className={quietButtonClass} type="submit" disabled={pending}>Continue</button>
+          <button className={`${quietButtonClass} w-full sm:w-auto`} type="submit" disabled={pending}>Continue</button>
         </form>
       ) : qr?.image ? (
         <div className="flex flex-col items-center gap-2">
@@ -167,7 +167,7 @@ export function TelegramSignIn({
         <summary className="cursor-pointer font-medium text-gray-700 dark:text-gray-200">Use phone code instead</summary>
         <div className="mt-3 space-y-3">
           {!delivery && (
-            <button type="button" className={quietButtonClass} disabled={pending} onClick={() => {
+            <button type="button" className={`${quietButtonClass} w-full sm:w-auto`} disabled={pending} onClick={() => {
               void run(async () => {
                 const status = await api<TelegramCode>(`/api/v1/destinations/${destinationID}/telegram/code`, { method: "POST" });
                 setDelivery(status);
@@ -189,7 +189,7 @@ export function TelegramSignIn({
               }, "Could not send the email");
             }}>
               <input className={fieldClass} type="email" required value={email} onChange={(e) => setEmail(e.target.value)} placeholder="Email address" />
-              <button className={quietButtonClass} type="submit" disabled={pending}>Send</button>
+              <button className={`${quietButtonClass} w-full sm:w-auto`} type="submit" disabled={pending}>Send</button>
             </form>
           )}
           {(phase === "code" || phase === "email_code") && delivery && (
@@ -213,7 +213,7 @@ export function TelegramSignIn({
               }, "Could not sign in");
             }}>
               <input className={fieldClass} value={code} onChange={(e) => setCode(e.target.value)} placeholder="Code" required autoComplete="one-time-code" />
-              <button className={quietButtonClass} type="submit" disabled={pending}>Continue</button>
+              <button className={`${quietButtonClass} w-full sm:w-auto`} type="submit" disabled={pending}>Continue</button>
             </form>
           )}
         </div>

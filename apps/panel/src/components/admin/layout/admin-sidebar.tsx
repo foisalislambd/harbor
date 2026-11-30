@@ -50,9 +50,9 @@ export function AdminSidebar() {
           ? { width: desktopWidth }
           : { width: Math.min(320, SIDEBAR_WIDTH_EXPANDED) }
       }
-      className={`top-0 left-0 z-50 flex h-dvh shrink-0 flex-col border-r border-gray-200 bg-white transition-[width,transform] duration-300 ease-in-out max-lg:fixed dark:border-[#243044] dark:bg-[#111827] ${
-        isMobileOpen ? "max-lg:translate-x-0" : "max-lg:-translate-x-full"
-      }`}
+      className={`fixed top-0 left-0 z-50 flex h-dvh flex-col border-r border-gray-200 bg-white transition-[width,transform] duration-300 ease-in-out dark:border-gray-800 dark:bg-gray-900 ${
+        isMobileOpen ? "translate-x-0" : "-translate-x-full"
+      } lg:translate-x-0`}
       aria-label="Admin navigation"
       aria-hidden={mobileClosed || undefined}
       inert={mobileClosed || undefined}
@@ -76,7 +76,7 @@ export function AdminSidebar() {
           <button
             type="button"
             onClick={closeMobileSidebar}
-            className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg text-gray-500 hover:bg-gray-100 dark:hover:bg-white/10"
+            className="flex h-11 w-11 shrink-0 items-center justify-center rounded-lg text-gray-500 hover:bg-gray-100 dark:hover:bg-white/10"
             aria-label="Close menu"
           >
             <X className="h-5 w-5" />
@@ -105,15 +105,16 @@ export function AdminSidebar() {
                   onClick={closeMobileSidebar}
                   title={!showLabels ? item.name : undefined}
                   aria-current={active ? "page" : undefined}
-                  className={`relative flex h-10 items-center gap-3 rounded-lg px-3 text-sm font-medium transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-500/40 ${
+                  className={`group relative flex min-h-11 items-center gap-2.5 rounded-lg px-3 py-2.5 text-sm font-medium transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-500/40 ${
                     active
-                      ? "bg-brand-50 text-brand-700 dark:bg-brand-500/15 dark:text-brand-100"
-                      : "text-gray-700 hover:bg-gray-100 dark:text-gray-300 dark:hover:bg-white/8"
+                      ? "bg-brand-500 text-white shadow-sm shadow-brand-500/20"
+                      : "text-gray-600 hover:bg-gray-100 dark:text-gray-300 dark:hover:bg-white/8"
                   } ${!showLabels ? "justify-center px-0" : ""}`}
                 >
                   <Icon
-                    className={`h-5 w-5 shrink-0 ${
-                      active ? "text-brand-600 dark:text-brand-200" : "text-gray-500 dark:text-gray-400"
+                    aria-hidden
+                    className={`h-[18px] w-[18px] shrink-0 ${
+                      active ? "text-white" : "text-gray-500 group-hover:text-gray-700 dark:text-gray-400"
                     }`}
                   />
                   {showLabels && <span className="truncate">{item.name}</span>}
