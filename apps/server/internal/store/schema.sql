@@ -25,6 +25,7 @@ CREATE TABLE IF NOT EXISTS projects (
   retention_count INTEGER NOT NULL DEFAULT 14,
   retention_days INTEGER NOT NULL DEFAULT 30,
   quota_bytes INTEGER NOT NULL DEFAULT 0,
+  destination_only INTEGER NOT NULL DEFAULT 0,
   created_at TEXT NOT NULL,
   updated_at TEXT NOT NULL
 );
@@ -52,6 +53,8 @@ CREATE TABLE IF NOT EXISTS backups (
   size_bytes INTEGER NOT NULL,
   checksum_sha256 TEXT NOT NULL,
   content_type TEXT NOT NULL DEFAULT 'application/octet-stream',
+  destination_only INTEGER NOT NULL DEFAULT 0,
+  run_status TEXT NOT NULL DEFAULT 'success',
   created_at TEXT NOT NULL
 );
 
@@ -107,6 +110,15 @@ CREATE TABLE IF NOT EXISTS destinations (
   created_at TEXT NOT NULL,
   updated_at TEXT NOT NULL
 );
+
+CREATE TABLE IF NOT EXISTS project_destinations (
+  project_id TEXT NOT NULL REFERENCES projects(id) ON DELETE CASCADE,
+  destination_id TEXT NOT NULL REFERENCES destinations(id) ON DELETE CASCADE,
+  position INTEGER NOT NULL DEFAULT 0,
+  PRIMARY KEY (project_id, destination_id)
+);
+
+CREATE INDEX IF NOT EXISTS idx_project_destinations_destination ON project_destinations(destination_id);
 
 CREATE TABLE IF NOT EXISTS replicas (
   id TEXT PRIMARY KEY,

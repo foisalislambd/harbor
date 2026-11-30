@@ -22,11 +22,15 @@ import (
 var schemaSQL string
 
 var (
-	ErrNotFound = errors.New("not found")
-	ErrConflict = errors.New("conflict")
-	ErrPaused   = errors.New("paused")
-	ErrQuota    = errors.New("quota")
+	ErrNotFound        = errors.New("not found")
+	ErrConflict        = errors.New("conflict")
+	ErrPaused          = errors.New("paused")
+	ErrQuota           = errors.New("quota")
+	ErrLastDestination = errors.New("last destination")
 )
+
+// SettingDestinationOnlyDefault is "1" when new projects upload without keeping a local copy.
+const SettingDestinationOnlyDefault = "destination_only_default"
 
 type Store struct {
 	db    *sql.DB
@@ -45,20 +49,28 @@ type User struct {
 }
 
 type Project struct {
-	ID              string `json:"id"`
-	Name            string `json:"name"`
-	Slug            string `json:"slug"`
-	Description     string `json:"description"`
-	Status          string `json:"status"`
-	RetentionCount  int    `json:"retention_count"`
-	RetentionDays   int    `json:"retention_days"`
-	QuotaBytes      int64  `json:"quota_bytes"`
-	UsedBytes       int64  `json:"used_bytes"`
-	BackupCount     int    `json:"backup_count"`
-	DestinationID   string `json:"destination_id"`
-	DestinationName string `json:"destination_name"`
-	CreatedAt       string `json:"created_at"`
-	UpdatedAt       string `json:"updated_at"`
+	ID              string               `json:"id"`
+	Name            string               `json:"name"`
+	Slug            string               `json:"slug"`
+	Description     string               `json:"description"`
+	Status          string               `json:"status"`
+	RetentionCount  int                  `json:"retention_count"`
+	RetentionDays   int                  `json:"retention_days"`
+	QuotaBytes      int64                `json:"quota_bytes"`
+	UsedBytes       int64                `json:"used_bytes"`
+	BackupCount     int                  `json:"backup_count"`
+	DestinationIDs  []string             `json:"destination_ids"`
+	Destinations    []ProjectDestination `json:"destinations"`
+	DestinationOnly bool                 `json:"destination_only"`
+	CreatedAt       string               `json:"created_at"`
+	UpdatedAt       string               `json:"updated_at"`
+}
+
+// ProjectDestination is one destination selected for a project, in selection order.
+type ProjectDestination struct {
+	ID       string `json:"id"`
+	Name     string `json:"name"`
+	Provider string `json:"provider"`
 }
 
 const (
@@ -90,6 +102,8 @@ type BackupCopy struct {
 	Provider      string `json:"provider"`
 	Status        string `json:"status"`
 	Error         string `json:"error,omitempty"`
+	SizeBytes     int64  `json:"size_bytes"`
+	RemotePath    string `json:"remote_path"`
 }
 
 type Replica struct {
@@ -119,20 +133,22 @@ type APIKey struct {
 }
 
 type Backup struct {
-	ID          string       `json:"id"`
-	ProjectID   string       `json:"project_id"`
-	ProjectName string       `json:"project_name,omitempty"`
-	Name        string       `json:"name"`
-	Filename    string       `json:"filename"`
-	Kind        string       `json:"kind"`
-	Source      string       `json:"source"`
-	Note        string       `json:"note"`
-	Tags        string       `json:"tags"`
-	SizeBytes   int64        `json:"size_bytes"`
-	Checksum    string       `json:"checksum_sha256"`
-	ContentType string       `json:"content_type"`
-	CreatedAt   string       `json:"created_at"`
-	Copies      []BackupCopy `json:"copies,omitempty"`
+	ID              string       `json:"id"`
+	ProjectID       string       `json:"project_id"`
+	ProjectName     string       `json:"project_name,omitempty"`
+	Name            string       `json:"name"`
+	Filename        string       `json:"filename"`
+	Kind            string       `json:"kind"`
+	Source          string       `json:"source"`
+	Note            string       `json:"note"`
+	Tags            string       `json:"tags"`
+	SizeBytes       int64        `json:"size_bytes"`
+	Checksum        string       `json:"checksum_sha256"`
+	ContentType     string       `json:"content_type"`
+	DestinationOnly bool         `json:"destination_only"`
+	RunStatus       string       `json:"run_status"`
+	CreatedAt       string       `json:"created_at"`
+	Copies          []BackupCopy `json:"copies,omitempty"`
 }
 
 type Webhook struct {
@@ -299,22 +315,50 @@ func (s *Store) migrateSecrets(ctx context.Context) error {
 }
 
 func migrate(db *sql.DB) error {
-	var n int
-	if err := db.QueryRow(`SELECT COUNT(*) FROM pragma_table_info('projects') WHERE name = 'destination_id'`).Scan(&n); err != nil {
-		return err
-	}
-	if n == 0 {
-		if _, err := db.Exec(`ALTER TABLE projects ADD COLUMN destination_id TEXT`); err != nil {
-			return err
-		}
-	}
 	if err := addColumn(db, "destinations", "region", `ALTER TABLE destinations ADD COLUMN region TEXT NOT NULL DEFAULT ''`); err != nil {
 		return err
 	}
 	if err := addColumn(db, "destinations", "endpoint", `ALTER TABLE destinations ADD COLUMN endpoint TEXT NOT NULL DEFAULT ''`); err != nil {
 		return err
 	}
-	return addColumn(db, "destinations", "allow_over_free", `ALTER TABLE destinations ADD COLUMN allow_over_free INTEGER NOT NULL DEFAULT 0`)
+	if err := addColumn(db, "destinations", "allow_over_free", `ALTER TABLE destinations ADD COLUMN allow_over_free INTEGER NOT NULL DEFAULT 0`); err != nil {
+		return err
+	}
+	if err := addColumn(db, "projects", "destination_only", `ALTER TABLE projects ADD COLUMN destination_only INTEGER NOT NULL DEFAULT 0`); err != nil {
+		return err
+	}
+	if err := addColumn(db, "backups", "destination_only", `ALTER TABLE backups ADD COLUMN destination_only INTEGER NOT NULL DEFAULT 0`); err != nil {
+		return err
+	}
+	if err := addColumn(db, "backups", "run_status", `ALTER TABLE backups ADD COLUMN run_status TEXT NOT NULL DEFAULT 'success'`); err != nil {
+		return err
+	}
+	if _, err := db.Exec(`CREATE TABLE IF NOT EXISTS project_destinations (
+		project_id TEXT NOT NULL REFERENCES projects(id) ON DELETE CASCADE,
+		destination_id TEXT NOT NULL REFERENCES destinations(id) ON DELETE CASCADE,
+		position INTEGER NOT NULL DEFAULT 0,
+		PRIMARY KEY (project_id, destination_id)
+	)`); err != nil {
+		return err
+	}
+	if _, err := db.Exec(`CREATE INDEX IF NOT EXISTS idx_project_destinations_destination ON project_destinations(destination_id)`); err != nil {
+		return err
+	}
+	var legacy int
+	if err := db.QueryRow(`SELECT COUNT(*) FROM pragma_table_info('projects') WHERE name = 'destination_id'`).Scan(&legacy); err != nil {
+		return err
+	}
+	if legacy == 0 {
+		return nil
+	}
+	if _, err := db.Exec(`INSERT OR IGNORE INTO project_destinations (project_id, destination_id, position)
+		SELECT p.id, p.destination_id, 0 FROM projects p
+		JOIN destinations d ON d.id = p.destination_id
+		WHERE p.destination_id IS NOT NULL AND p.destination_id != ''`); err != nil {
+		return err
+	}
+	_, err := db.Exec(`ALTER TABLE projects DROP COLUMN destination_id`)
+	return err
 }
 
 func addColumn(db *sql.DB, table, column, stmt string) error {
@@ -512,18 +556,88 @@ func (s *Store) CreateProject(ctx context.Context, name, description string, ret
 	}
 	_, err := s.db.ExecContext(ctx, `INSERT INTO projects (id, name, slug, description, status, retention_count, retention_days, quota_bytes, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
 		p.ID, p.Name, p.Slug, p.Description, p.Status, p.RetentionCount, p.RetentionDays, p.QuotaBytes, p.CreatedAt, p.UpdatedAt)
-	return p, err
+	if err != nil {
+		return Project{}, err
+	}
+	p.DestinationIDs = []string{}
+	p.Destinations = []ProjectDestination{}
+	return p, nil
 }
 
 const distinctUsageSQL = `SELECT COALESCE(SUM(size_bytes), 0) FROM (
-  SELECT MAX(size_bytes) AS size_bytes FROM backups WHERE project_id = ? GROUP BY checksum_sha256
+  SELECT MAX(size_bytes) AS size_bytes FROM backups WHERE project_id = ? AND destination_only = 0 GROUP BY checksum_sha256
 )`
 
 func (s *Store) decorateProject(ctx context.Context, p *Project) error {
 	if err := s.db.QueryRowContext(ctx, `SELECT COUNT(*) FROM backups WHERE project_id = ?`, p.ID).Scan(&p.BackupCount); err != nil {
 		return err
 	}
-	return s.db.QueryRowContext(ctx, distinctUsageSQL, p.ID).Scan(&p.UsedBytes)
+	if err := s.db.QueryRowContext(ctx, distinctUsageSQL, p.ID).Scan(&p.UsedBytes); err != nil {
+		return err
+	}
+	return s.attachProjectDestinations(ctx, p)
+}
+
+func (s *Store) attachProjectDestinations(ctx context.Context, p *Project) error {
+	rows, err := s.db.QueryContext(ctx, `SELECT d.id, d.name, d.provider
+		FROM project_destinations pd JOIN destinations d ON d.id = pd.destination_id
+		WHERE pd.project_id = ? ORDER BY pd.position, d.name COLLATE NOCASE`, p.ID)
+	if err != nil {
+		return err
+	}
+	defer rows.Close()
+	p.DestinationIDs = []string{}
+	p.Destinations = []ProjectDestination{}
+	for rows.Next() {
+		var item ProjectDestination
+		if err := rows.Scan(&item.ID, &item.Name, &item.Provider); err != nil {
+			return err
+		}
+		p.Destinations = append(p.Destinations, item)
+		p.DestinationIDs = append(p.DestinationIDs, item.ID)
+	}
+	return rows.Err()
+}
+
+// ProjectDestinations returns the selected destinations with their stored secrets.
+func (s *Store) ProjectDestinations(ctx context.Context, projectID string) ([]Destination, error) {
+	rows, err := s.db.QueryContext(ctx, `SELECT destination_id FROM project_destinations WHERE project_id = ? ORDER BY position, destination_id`, projectID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var ids []string
+	for rows.Next() {
+		var destinationID string
+		if err := rows.Scan(&destinationID); err != nil {
+			return nil, err
+		}
+		ids = append(ids, destinationID)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	out := make([]Destination, 0, len(ids))
+	for _, destinationID := range ids {
+		dest, err := s.GetDestination(ctx, destinationID)
+		if errors.Is(err, ErrNotFound) {
+			continue
+		}
+		if err != nil {
+			return nil, err
+		}
+		out = append(out, dest)
+	}
+	return out, nil
+}
+
+// DestinationOnlyDefault reports whether new projects should skip the local copy.
+func (s *Store) DestinationOnlyDefault(ctx context.Context) (bool, error) {
+	value, err := s.GetSetting(ctx, SettingDestinationOnlyDefault, "0")
+	if err != nil {
+		return false, err
+	}
+	return value == "1", nil
 }
 
 func (s *Store) ListProjects(ctx context.Context) ([]Project, error) {
@@ -553,11 +667,13 @@ func (s *Store) ListProjects(ctx context.Context) ([]Project, error) {
 	return out, nil
 }
 
-const projectSelect = `SELECT p.id, p.name, p.slug, p.description, p.status, p.retention_count, p.retention_days, p.quota_bytes, COALESCE(p.destination_id, ''), COALESCE(d.name, ''), p.created_at, p.updated_at FROM projects p LEFT JOIN destinations d ON d.id = p.destination_id`
+const projectSelect = `SELECT p.id, p.name, p.slug, p.description, p.status, p.retention_count, p.retention_days, p.quota_bytes, p.destination_only, p.created_at, p.updated_at FROM projects p`
 
 func scanProject(row interface{ Scan(dest ...any) error }) (Project, error) {
 	var p Project
-	err := row.Scan(&p.ID, &p.Name, &p.Slug, &p.Description, &p.Status, &p.RetentionCount, &p.RetentionDays, &p.QuotaBytes, &p.DestinationID, &p.DestinationName, &p.CreatedAt, &p.UpdatedAt)
+	var only int
+	err := row.Scan(&p.ID, &p.Name, &p.Slug, &p.Description, &p.Status, &p.RetentionCount, &p.RetentionDays, &p.QuotaBytes, &only, &p.CreatedAt, &p.UpdatedAt)
+	p.DestinationOnly = only != 0
 	return p, err
 }
 
@@ -577,18 +693,45 @@ func (s *Store) GetProject(ctx context.Context, projectID string) (Project, erro
 
 func (s *Store) UpdateProject(ctx context.Context, p Project) (Project, error) {
 	p.UpdatedAt = Now()
-	var destination any
-	if strings.TrimSpace(p.DestinationID) != "" {
-		destination = strings.TrimSpace(p.DestinationID)
+	only := 0
+	if p.DestinationOnly {
+		only = 1
 	}
-	res, err := s.db.ExecContext(ctx, `UPDATE projects SET name = ?, description = ?, status = ?, retention_count = ?, retention_days = ?, quota_bytes = ?, destination_id = ?, updated_at = ? WHERE id = ?`,
-		strings.TrimSpace(p.Name), strings.TrimSpace(p.Description), p.Status, p.RetentionCount, p.RetentionDays, p.QuotaBytes, destination, p.UpdatedAt, p.ID)
+	tx, err := s.db.BeginTx(ctx, nil)
+	if err != nil {
+		return Project{}, err
+	}
+	defer tx.Rollback()
+	res, err := tx.ExecContext(ctx, `UPDATE projects SET name = ?, description = ?, status = ?, retention_count = ?, retention_days = ?, quota_bytes = ?, destination_only = ?, updated_at = ? WHERE id = ?`,
+		strings.TrimSpace(p.Name), strings.TrimSpace(p.Description), p.Status, p.RetentionCount, p.RetentionDays, p.QuotaBytes, only, p.UpdatedAt, p.ID)
 	if err != nil {
 		return Project{}, err
 	}
 	n, _ := res.RowsAffected()
 	if n == 0 {
 		return Project{}, ErrNotFound
+	}
+	if _, err := tx.ExecContext(ctx, `DELETE FROM project_destinations WHERE project_id = ?`, p.ID); err != nil {
+		return Project{}, err
+	}
+	seen := map[string]struct{}{}
+	position := 0
+	for _, destinationID := range p.DestinationIDs {
+		destinationID = strings.TrimSpace(destinationID)
+		if destinationID == "" {
+			continue
+		}
+		if _, ok := seen[destinationID]; ok {
+			continue
+		}
+		seen[destinationID] = struct{}{}
+		if _, err := tx.ExecContext(ctx, `INSERT INTO project_destinations (project_id, destination_id, position) VALUES (?, ?, ?)`, p.ID, destinationID, position); err != nil {
+			return Project{}, err
+		}
+		position++
+	}
+	if err := tx.Commit(); err != nil {
+		return Project{}, err
 	}
 	return s.GetProject(ctx, p.ID)
 }
@@ -744,11 +887,14 @@ func (s *Store) CreateBackup(ctx context.Context, b Backup) (Backup, error) {
 		if err := tx.QueryRowContext(ctx, distinctUsageSQL, b.ProjectID).Scan(&used); err != nil {
 			return Backup{}, err
 		}
-		if err := tx.QueryRowContext(ctx, `SELECT COUNT(*) FROM backups WHERE project_id = ? AND checksum_sha256 = ?`, b.ProjectID, b.Checksum).Scan(&existing); err != nil {
+		if err := tx.QueryRowContext(ctx, `SELECT COUNT(*) FROM backups WHERE project_id = ? AND checksum_sha256 = ? AND destination_only = 0`, b.ProjectID, b.Checksum).Scan(&existing); err != nil {
 			return Backup{}, err
 		}
 		extra := b.SizeBytes
 		if existing > 0 {
+			extra = 0
+		}
+		if b.DestinationOnly {
 			extra = 0
 		}
 		if extra > 0 && (used > quota || extra > quota-used) {
@@ -757,8 +903,15 @@ func (s *Store) CreateBackup(ctx context.Context, b Backup) (Backup, error) {
 	}
 	b.ID = id.New("bak_")
 	b.CreatedAt = now
-	if _, err := tx.ExecContext(ctx, `INSERT INTO backups (id, project_id, name, filename, kind, source, note, tags, size_bytes, checksum_sha256, content_type, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
-		b.ID, b.ProjectID, b.Name, b.Filename, b.Kind, b.Source, b.Note, b.Tags, b.SizeBytes, b.Checksum, b.ContentType, b.CreatedAt); err != nil {
+	if b.RunStatus == "" {
+		b.RunStatus = "success"
+	}
+	only := 0
+	if b.DestinationOnly {
+		only = 1
+	}
+	if _, err := tx.ExecContext(ctx, `INSERT INTO backups (id, project_id, name, filename, kind, source, note, tags, size_bytes, checksum_sha256, content_type, destination_only, run_status, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+		b.ID, b.ProjectID, b.Name, b.Filename, b.Kind, b.Source, b.Note, b.Tags, b.SizeBytes, b.Checksum, b.ContentType, only, b.RunStatus, b.CreatedAt); err != nil {
 		return Backup{}, err
 	}
 	if err := tx.Commit(); err != nil {
@@ -786,7 +939,7 @@ func (s *Store) ListBackups(ctx context.Context, f BackupFilter) ([]Backup, int,
 	if err := s.db.QueryRowContext(ctx, `SELECT COUNT(*) FROM backups b `+where, args...).Scan(&total); err != nil {
 		return nil, 0, err
 	}
-	rows, err := s.db.QueryContext(ctx, `SELECT b.id, b.project_id, p.name, b.name, b.filename, b.kind, b.source, b.note, b.tags, b.size_bytes, b.checksum_sha256, b.content_type, b.created_at
+	rows, err := s.db.QueryContext(ctx, `SELECT `+backupCols+`
 		FROM backups b JOIN projects p ON p.id = b.project_id `+where+` ORDER BY b.created_at DESC, b.rowid DESC LIMIT ? OFFSET ?`, append(args, f.Limit, f.Offset)...)
 	if err != nil {
 		return nil, 0, err
@@ -809,14 +962,18 @@ func (s *Store) ListBackups(ctx context.Context, f BackupFilter) ([]Backup, int,
 	return out, total, nil
 }
 
+const backupCols = `b.id, b.project_id, p.name, b.name, b.filename, b.kind, b.source, b.note, b.tags, b.size_bytes, b.checksum_sha256, b.content_type, b.destination_only, b.run_status, b.created_at`
+
 func scanBackup(row interface{ Scan(dest ...any) error }) (Backup, error) {
 	var b Backup
-	err := row.Scan(&b.ID, &b.ProjectID, &b.ProjectName, &b.Name, &b.Filename, &b.Kind, &b.Source, &b.Note, &b.Tags, &b.SizeBytes, &b.Checksum, &b.ContentType, &b.CreatedAt)
+	var only int
+	err := row.Scan(&b.ID, &b.ProjectID, &b.ProjectName, &b.Name, &b.Filename, &b.Kind, &b.Source, &b.Note, &b.Tags, &b.SizeBytes, &b.Checksum, &b.ContentType, &only, &b.RunStatus, &b.CreatedAt)
+	b.DestinationOnly = only != 0
 	return b, err
 }
 
 func (s *Store) GetBackup(ctx context.Context, backupID string) (Backup, error) {
-	row := s.db.QueryRowContext(ctx, `SELECT b.id, b.project_id, p.name, b.name, b.filename, b.kind, b.source, b.note, b.tags, b.size_bytes, b.checksum_sha256, b.content_type, b.created_at
+	row := s.db.QueryRowContext(ctx, `SELECT `+backupCols+`
 		FROM backups b JOIN projects p ON p.id = b.project_id WHERE b.id = ?`, backupID)
 	b, err := scanBackup(row)
 	if errors.Is(err, sql.ErrNoRows) {
@@ -859,9 +1016,21 @@ func (s *Store) DeleteBackup(ctx context.Context, backupID string) (Backup, erro
 	return b, nil
 }
 
+func (s *Store) SetBackupRunStatus(ctx context.Context, backupID, status string) error {
+	res, err := s.db.ExecContext(ctx, `UPDATE backups SET run_status = ? WHERE id = ?`, status, backupID)
+	if err != nil {
+		return err
+	}
+	n, _ := res.RowsAffected()
+	if n == 0 {
+		return ErrNotFound
+	}
+	return nil
+}
+
 func (s *Store) releaseBlob(ctx context.Context, sum string) error {
 	var n int
-	if err := s.db.QueryRowContext(ctx, `SELECT COUNT(*) FROM backups WHERE checksum_sha256 = ?`, sum).Scan(&n); err != nil {
+	if err := s.db.QueryRowContext(ctx, `SELECT COUNT(*) FROM backups WHERE checksum_sha256 = ? AND destination_only = 0`, sum).Scan(&n); err != nil {
 		return err
 	}
 	if n > 0 {
@@ -984,7 +1153,7 @@ func (s *Store) GCOrphanBlobs(ctx context.Context) error {
 		}
 		sum := d.Name()
 		var n int
-		if err := s.db.QueryRowContext(ctx, `SELECT COUNT(*) FROM backups WHERE checksum_sha256 = ?`, sum).Scan(&n); err != nil {
+		if err := s.db.QueryRowContext(ctx, `SELECT COUNT(*) FROM backups WHERE checksum_sha256 = ? AND destination_only = 0`, sum).Scan(&n); err != nil {
 			return err
 		}
 		if n == 0 {
@@ -1165,7 +1334,7 @@ func (s *Store) Stats(ctx context.Context) (Stats, error) {
 	if err := s.db.QueryRowContext(ctx, `SELECT COUNT(*) FROM backups`).Scan(&st.Backups); err != nil {
 		return st, err
 	}
-	if err := s.db.QueryRowContext(ctx, `SELECT COALESCE(SUM(size_bytes), 0) FROM (SELECT MAX(size_bytes) AS size_bytes FROM backups GROUP BY checksum_sha256)`).Scan(&st.StorageBytes); err != nil {
+	if err := s.db.QueryRowContext(ctx, `SELECT COALESCE(SUM(size_bytes), 0) FROM (SELECT MAX(size_bytes) AS size_bytes FROM backups WHERE destination_only = 0 GROUP BY checksum_sha256)`).Scan(&st.StorageBytes); err != nil {
 		return st, err
 	}
 	since := time.Now().UTC().Add(-24 * time.Hour).Format(time.RFC3339)
@@ -1278,9 +1447,10 @@ func (s *Store) attachCopies(ctx context.Context, items []Backup) error {
 		marks[i] = "?"
 		items[i].Copies = nil
 	}
-	rows, err := s.db.QueryContext(ctx, `SELECT r.backup_id, r.destination_id, d.name, d.provider, r.status, r.error
+	rows, err := s.db.QueryContext(ctx, `SELECT r.backup_id, r.destination_id, d.name, d.provider, r.status, r.error, r.size_bytes, r.object_key
 		FROM replicas r JOIN destinations d ON d.id = r.destination_id
-		WHERE r.backup_id IN (`+strings.Join(marks, ",")+`)`, args...)
+		WHERE r.backup_id IN (`+strings.Join(marks, ",")+`)
+		ORDER BY d.name COLLATE NOCASE`, args...)
 	if err != nil {
 		return err
 	}
@@ -1292,7 +1462,7 @@ func (s *Store) attachCopies(ctx context.Context, items []Backup) error {
 	for rows.Next() {
 		var backupID string
 		var copy BackupCopy
-		if err := rows.Scan(&backupID, &copy.DestinationID, &copy.Name, &copy.Provider, &copy.Status, &copy.Error); err != nil {
+		if err := rows.Scan(&backupID, &copy.DestinationID, &copy.Name, &copy.Provider, &copy.Status, &copy.Error, &copy.SizeBytes, &copy.RemotePath); err != nil {
 			return err
 		}
 		if i, ok := byID[backupID]; ok {
@@ -1426,8 +1596,15 @@ func (s *Store) DeleteDestination(ctx context.Context, destinationID string) err
 		return err
 	}
 	defer tx.Rollback()
-	if _, err := tx.ExecContext(ctx, `UPDATE projects SET destination_id = NULL, updated_at = ? WHERE destination_id = ?`, Now(), destinationID); err != nil {
+	var only int
+	if err := tx.QueryRowContext(ctx, `SELECT COUNT(*) FROM projects p
+		WHERE p.destination_only = 1
+		AND EXISTS (SELECT 1 FROM project_destinations pd WHERE pd.project_id = p.id AND pd.destination_id = ?)
+		AND (SELECT COUNT(*) FROM project_destinations pd WHERE pd.project_id = p.id) = 1`, destinationID).Scan(&only); err != nil {
 		return err
+	}
+	if only > 0 {
+		return ErrLastDestination
 	}
 	res, err := tx.ExecContext(ctx, `DELETE FROM destinations WHERE id = ?`, destinationID)
 	if err != nil {
@@ -1500,7 +1677,7 @@ func (s *Store) UpsertReplica(ctx context.Context, backupID string, r Replica) e
 }
 
 func (s *Store) ListProjectBackups(ctx context.Context, projectID string) ([]Backup, error) {
-	rows, err := s.db.QueryContext(ctx, `SELECT b.id, b.project_id, p.name, b.name, b.filename, b.kind, b.source, b.note, b.tags, b.size_bytes, b.checksum_sha256, b.content_type, b.created_at
+	rows, err := s.db.QueryContext(ctx, `SELECT `+backupCols+`
 		FROM backups b JOIN projects p ON p.id = b.project_id WHERE b.project_id = ? ORDER BY b.created_at ASC, b.rowid ASC`, projectID)
 	if err != nil {
 		return nil, err

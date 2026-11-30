@@ -36,8 +36,9 @@ Content-Type: multipart/form-data
   source  optional, up to 200 characters. The app that made the file.
   note    optional, up to 2000 characters.
   tags    optional, up to 500 characters.
-201 JSON is the backup: id, project_id, project_name, name, filename, kind, source, note, tags, size_bytes, checksum_sha256, content_type, created_at.
-409 means the project is paused. 413 means the file is over the upload limit or the project quota.
+201 JSON is the backup: id, project_id, project_name, name, filename, kind, source, note, tags, size_bytes, checksum_sha256, content_type, destination_only, run_status, created_at, and copies (one entry per destination, with status, size_bytes, and remote_path).
+run_status is success when every selected destination stored the file, partial when some did, and failed when none did. destination_only true means the archive was not kept on the Harbor machine.
+409 means the project is paused. 413 means the file is over the upload limit or the project quota. 502 means a destination-only backup failed on every destination and the local temp file was removed.
 
 Example:
 curl -X POST ${base}/api/v1/push \\

@@ -18,10 +18,17 @@ export type Project = {
   quota_bytes: number;
   used_bytes: number;
   backup_count: number;
-  destination_id: string;
-  destination_name: string;
+  destination_ids: string[];
+  destinations: ProjectDestination[];
+  destination_only: boolean;
   created_at: string;
   updated_at: string;
+};
+
+export type ProjectDestination = {
+  id: string;
+  name: string;
+  provider: string;
 };
 
 export type ApiKey = {
@@ -48,6 +55,8 @@ export type Backup = {
   size_bytes: number;
   checksum_sha256: string;
   content_type: string;
+  destination_only: boolean;
+  run_status: "success" | "partial" | "failed" | string;
   created_at: string;
   copies?: BackupCopy[];
 };
@@ -58,6 +67,8 @@ export type BackupCopy = {
   provider: string;
   status: "synced" | "failed" | "skipped" | string;
   error?: string;
+  size_bytes: number;
+  remote_path: string;
 };
 
 export type StorageProvider = {
@@ -113,6 +124,7 @@ export type ReplicateResult = {
   failed: number;
   skipped: number;
   already: number;
+  partial: number;
 };
 
 export type Webhook = {
@@ -158,6 +170,7 @@ export type Settings = {
   version: string;
   data_dir: string;
   max_upload_bytes: number;
+  destination_only_default: boolean;
 };
 
 export class ApiError extends Error {

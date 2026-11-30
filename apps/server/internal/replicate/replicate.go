@@ -1,6 +1,5 @@
-// Package replicate copies a backup that already lives on this machine to the
-// destination selected for its project, and removes that copy when nothing
-// here still needs it.
+// Package replicate copies a backup to every destination selected for its
+// project, and removes remote objects when nothing here still needs them.
 package replicate
 
 import (
@@ -9,6 +8,7 @@ import (
 	"fmt"
 	"io"
 	"log"
+	"os"
 	"sync"
 
 	"harbor/internal/copier"
@@ -27,14 +27,26 @@ var storageLimit = func(d store.Destination) int64 {
 
 var copyMu sync.Mutex
 
-// ErrNoDestination means the project keeps backups on this machine only.
+// ErrNoDestination means the project has no destination selected.
 var ErrNoDestination = errors.New("choose a destination for this project first")
+
+// Outcome is the result of uploading one backup to its destinations.
+// Status is empty when the project has no destinations. Otherwise it is
+// success (every destination stored it), partial (some did), or failed (none did).
+type Outcome struct {
+	Status  string
+	Copied  int
+	Failed  int
+	Skipped int
+	Already int
+}
 
 type Result struct {
 	Copied  int `json:"copied"`
 	Failed  int `json:"failed"`
 	Skipped int `json:"skipped"`
 	Already int `json:"already"`
+	Partial int `json:"partial"`
 }
 
 // ObjectKey is the content-addressed name used for every provider.
@@ -56,23 +68,168 @@ func trimSlashes(s string) string {
 	return s
 }
 
-// SyncBackup copies one backup to the project's destination. An empty status
-// means the project has no destination. A Cloudflare error is stored on the
-// replica and returned as "failed" so the local backup still stands.
-func SyncBackup(ctx context.Context, st *store.Store, backup store.Backup) (string, error) {
+// SyncBackup copies one backup to every destination on its project.
+// An empty status means the project has no destination.
+func SyncBackup(ctx context.Context, st *store.Store, backup store.Backup) (Outcome, error) {
+	return syncAt(ctx, st, backup, "")
+}
+
+// PublishDestinationOnly uploads from path, then removes that temp file.
+// A failed or partial run does not leave the archive on this machine.
+func PublishDestinationOnly(ctx context.Context, st *store.Store, backup store.Backup, path string) (Outcome, error) {
+	outcome, err := syncAt(ctx, st, backup, path)
+	if removeErr := os.Remove(path); removeErr != nil && !errors.Is(removeErr, os.ErrNotExist) {
+		log.Printf("destination-only backup %s: could not remove temp file: %v", backup.ID, removeErr)
+	}
+	if err != nil {
+		log.Printf("destination-only backup %s failed: %v", backup.ID, err)
+		_ = st.SetBackupRunStatus(ctx, backup.ID, "failed")
+		return outcome, err
+	}
+	if outcome.Status == "failed" || outcome.Status == "" {
+		log.Printf("destination-only backup %s failed: no destination stored the archive; the local temp file was removed", backup.ID)
+		if outcome.Status == "" {
+			outcome.Status = "failed"
+			_ = st.SetBackupRunStatus(ctx, backup.ID, "failed")
+		}
+	}
+	return outcome, nil
+}
+
+func syncAt(ctx context.Context, st *store.Store, backup store.Backup, hint string) (Outcome, error) {
 	copyMu.Lock()
 	defer copyMu.Unlock()
 	project, err := st.GetProject(ctx, backup.ProjectID)
 	if err != nil {
-		return "", err
+		return Outcome{}, err
 	}
-	if project.DestinationID == "" {
-		return "", nil
+	if backup.DestinationOnly {
+		project.DestinationOnly = true
 	}
-	dest, err := st.GetDestination(ctx, project.DestinationID)
+	destinations, err := st.ProjectDestinations(ctx, project.ID)
 	if err != nil {
-		return "", err
+		return Outcome{}, err
 	}
+	if len(destinations) == 0 {
+		status := "success"
+		outcome := Outcome{}
+		if project.DestinationOnly {
+			status = "failed"
+			outcome.Status = "failed"
+			log.Printf("destination-only backup %s failed: no destination is selected", backup.ID)
+		}
+		if err := st.SetBackupRunStatus(ctx, backup.ID, status); err != nil {
+			return Outcome{}, err
+		}
+		return outcome, nil
+	}
+	path, cleanup, err := locateFile(ctx, st, backup, hint)
+	if err != nil {
+		return failAll(ctx, st, backup, destinations, err)
+	}
+	defer cleanup()
+
+	var outcome Outcome
+	for _, dest := range destinations {
+		status, err := syncOne(ctx, st, project, backup, dest, path)
+		if err != nil {
+			return Outcome{}, err
+		}
+		switch status {
+		case "copied":
+			outcome.Copied++
+		case "already":
+			outcome.Already++
+		case "skipped":
+			outcome.Skipped++
+		default:
+			outcome.Failed++
+		}
+	}
+	outcome.Status = outcomeStatus(outcome)
+	if outcome.Status == "failed" || outcome.Status == "partial" {
+		log.Printf("backup %s destination upload %s: %d stored, %d failed, %d skipped", backup.ID, outcome.Status, outcome.Copied+outcome.Already, outcome.Failed, outcome.Skipped)
+	}
+	if err := st.SetBackupRunStatus(ctx, backup.ID, outcome.Status); err != nil {
+		return Outcome{}, err
+	}
+	return outcome, nil
+}
+
+func outcomeStatus(outcome Outcome) string {
+	ok := outcome.Copied + outcome.Already
+	bad := outcome.Failed + outcome.Skipped
+	if ok == 0 {
+		return "failed"
+	}
+	if bad == 0 {
+		return "success"
+	}
+	return "partial"
+}
+
+func failAll(ctx context.Context, st *store.Store, backup store.Backup, destinations []store.Destination, cause error) (Outcome, error) {
+	var outcome Outcome
+	for _, dest := range destinations {
+		existing, err := st.GetReplica(ctx, backup.ID, dest.ID)
+		if err == nil && existing.Status == storeStatusSynced {
+			outcome.Already++
+			continue
+		}
+		key := ObjectKey(dest.KeyPrefix, backup.Checksum)
+		if err := saveFailure(ctx, st, backup, dest.ID, key, cause); err != nil {
+			return Outcome{}, err
+		}
+		outcome.Failed++
+	}
+	outcome.Status = outcomeStatus(outcome)
+	log.Printf("backup %s destination upload %s: %v", backup.ID, outcome.Status, cause)
+	if err := st.SetBackupRunStatus(ctx, backup.ID, outcome.Status); err != nil {
+		return Outcome{}, err
+	}
+	return outcome, nil
+}
+
+func locateFile(ctx context.Context, st *store.Store, backup store.Backup, hint string) (string, func(), error) {
+	noop := func() {}
+	if hint != "" {
+		if _, err := os.Stat(hint); err == nil {
+			return hint, noop, nil
+		}
+	}
+	path, err := st.BlobPath(backup.Checksum)
+	if err != nil {
+		return "", noop, err
+	}
+	if _, err := os.Stat(path); err == nil {
+		return path, noop, nil
+	}
+	body, err := OpenRemote(ctx, st, backup)
+	if err != nil {
+		return "", noop, errors.New("local backup file is missing")
+	}
+	defer body.Close()
+	tmp, err := os.CreateTemp(st.TmpDir(), "fetch-*")
+	if err != nil {
+		return "", noop, err
+	}
+	tmpName := tmp.Name()
+	cleanup := func() { _ = os.Remove(tmpName) }
+	if _, err := io.Copy(tmp, body); err != nil {
+		tmp.Close()
+		cleanup()
+		return "", noop, err
+	}
+	if err := tmp.Close(); err != nil {
+		cleanup()
+		return "", noop, err
+	}
+	return tmpName, cleanup, nil
+}
+
+const storeStatusSynced = "synced"
+
+func syncOne(ctx context.Context, st *store.Store, project store.Project, backup store.Backup, dest store.Destination, path string) (string, error) {
 	key := ObjectKey(dest.KeyPrefix, backup.Checksum)
 	existing, err := st.GetReplica(ctx, backup.ID, dest.ID)
 	if err != nil && !errors.Is(err, store.ErrNotFound) {
@@ -109,6 +266,9 @@ func SyncBackup(ctx context.Context, st *store.Store, backup store.Backup) (stri
 			}
 			if used+backup.SizeBytes > limit {
 				msg := fmt.Sprintf("%s free storage holds %s. This backup stays on this machine.", providers.Label(dest.Provider), formatBytes(limit))
+				if project.DestinationOnly {
+					msg = fmt.Sprintf("%s free storage holds %s. This destination was not updated.", providers.Label(dest.Provider), formatBytes(limit))
+				}
 				if err := st.UpsertReplica(ctx, backup.ID, store.Replica{
 					DestinationID: dest.ID, ObjectKey: key, Status: "skipped", Error: msg, SizeBytes: backup.SizeBytes,
 				}); err != nil {
@@ -116,10 +276,6 @@ func SyncBackup(ctx context.Context, st *store.Store, backup store.Backup) (stri
 				}
 				return "skipped", nil
 			}
-		}
-		path, err := st.BlobPath(backup.Checksum)
-		if err != nil {
-			return "", err
 		}
 		client, err := openClient(dest)
 		if err != nil {
@@ -147,8 +303,6 @@ func SyncBackup(ctx context.Context, st *store.Store, backup store.Backup) (stri
 	}
 	return "copied", nil
 }
-
-const storeStatusSynced = "synced"
 
 func keepSession(ctx context.Context, st *store.Store, destinationID string, client copier.Store) {
 	keeper, ok := client.(interface{ Secret() string })
@@ -179,7 +333,7 @@ func SyncProject(ctx context.Context, st *store.Store, projectID string) (Result
 	if err != nil {
 		return Result{}, err
 	}
-	if project.DestinationID == "" {
+	if len(project.DestinationIDs) == 0 {
 		return Result{}, ErrNoDestination
 	}
 	backups, err := st.ListProjectBackups(ctx, projectID)
@@ -188,19 +342,25 @@ func SyncProject(ctx context.Context, st *store.Store, projectID string) (Result
 	}
 	var result Result
 	for _, backup := range backups {
-		status, err := SyncBackup(ctx, st, backup)
+		outcome, err := SyncBackup(ctx, st, backup)
 		if err != nil {
 			return result, err
 		}
-		switch status {
-		case "copied":
-			result.Copied++
+		switch outcome.Status {
+		case "success":
+			if outcome.Copied > 0 {
+				result.Copied++
+			} else {
+				result.Already++
+			}
+		case "partial":
+			result.Partial++
 		case "failed":
-			result.Failed++
-		case "skipped":
-			result.Skipped++
-		case "already":
-			result.Already++
+			if outcome.Failed == 0 && outcome.Skipped > 0 {
+				result.Skipped++
+			} else {
+				result.Failed++
+			}
 		}
 	}
 	return result, nil

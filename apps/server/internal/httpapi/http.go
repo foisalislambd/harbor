@@ -480,11 +480,17 @@ func (a *API) getSettings(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusInternalServerError, "could not load settings")
 		return
 	}
+	destinationOnly, err := a.store.DestinationOnlyDefault(r.Context())
+	if err != nil {
+		writeError(w, http.StatusInternalServerError, "could not load settings")
+		return
+	}
 	writeJSON(w, http.StatusOK, map[string]any{
-		"instance_name":    name,
-		"version":          config.Version,
-		"data_dir":         a.cfg.DataDir,
-		"max_upload_bytes": a.cfg.MaxUpload,
+		"instance_name":            name,
+		"version":                  config.Version,
+		"data_dir":                 a.cfg.DataDir,
+		"max_upload_bytes":         a.cfg.MaxUpload,
+		"destination_only_default": destinationOnly,
 	})
 }
 
@@ -493,7 +499,8 @@ func (a *API) putSettings(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	var body struct {
-		InstanceName string `json:"instance_name"`
+		InstanceName           string `json:"instance_name"`
+		DestinationOnlyDefault *bool  `json:"destination_only_default"`
 	}
 	if !readJSON(w, r, &body) {
 		return
@@ -506,6 +513,16 @@ func (a *API) putSettings(w http.ResponseWriter, r *http.Request) {
 	if err := a.store.SetSetting(r.Context(), "instance_name", name); err != nil {
 		writeError(w, http.StatusInternalServerError, "could not save settings")
 		return
+	}
+	if body.DestinationOnlyDefault != nil {
+		value := "0"
+		if *body.DestinationOnlyDefault {
+			value = "1"
+		}
+		if err := a.store.SetSetting(r.Context(), store.SettingDestinationOnlyDefault, value); err != nil {
+			writeError(w, http.StatusInternalServerError, "could not save settings")
+			return
+		}
 	}
 	p := principalFrom(r)
 	a.store.AddAudit(r.Context(), p.Actor(), "settings.updated", "instance_name", name)
@@ -600,13 +617,14 @@ func (a *API) audit(w http.ResponseWriter, r *http.Request) {
 }
 
 type projectBody struct {
-	Name           string  `json:"name"`
-	Description    string  `json:"description"`
-	Status         string  `json:"status"`
-	RetentionCount int     `json:"retention_count"`
-	RetentionDays  int     `json:"retention_days"`
-	QuotaBytes     int64   `json:"quota_bytes"`
-	DestinationID  *string `json:"destination_id"`
+	Name            string   `json:"name"`
+	Description     string   `json:"description"`
+	Status          string   `json:"status"`
+	RetentionCount  int      `json:"retention_count"`
+	RetentionDays   int      `json:"retention_days"`
+	QuotaBytes      int64    `json:"quota_bytes"`
+	DestinationIDs  []string `json:"destination_ids"`
+	DestinationOnly *bool    `json:"destination_only"`
 }
 
 func (a *API) listProjects(w http.ResponseWriter, r *http.Request) {
@@ -623,11 +641,13 @@ func (a *API) listProjects(w http.ResponseWriter, r *http.Request) {
 
 func (a *API) createProject(w http.ResponseWriter, r *http.Request) {
 	var body struct {
-		Name           string `json:"name"`
-		Description    string `json:"description"`
-		RetentionCount *int   `json:"retention_count"`
-		RetentionDays  *int   `json:"retention_days"`
-		QuotaBytes     *int64 `json:"quota_bytes"`
+		Name            string   `json:"name"`
+		Description     string   `json:"description"`
+		RetentionCount  *int     `json:"retention_count"`
+		RetentionDays   *int     `json:"retention_days"`
+		QuotaBytes      *int64   `json:"quota_bytes"`
+		DestinationIDs  []string `json:"destination_ids"`
+		DestinationOnly *bool    `json:"destination_only"`
 	}
 	if !readJSON(w, r, &body) {
 		return
@@ -650,10 +670,36 @@ func (a *API) createProject(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusBadRequest, err.Error())
 		return
 	}
+	destinationOnly, err := a.store.DestinationOnlyDefault(r.Context())
+	if err != nil {
+		writeError(w, http.StatusInternalServerError, "could not load settings")
+		return
+	}
+	if body.DestinationOnly != nil {
+		destinationOnly = *body.DestinationOnly
+	}
+	ids, err := a.cleanDestinationIDs(r.Context(), body.DestinationIDs)
+	if err != nil {
+		writeDestinationError(w, err)
+		return
+	}
+	if destinationOnly && len(ids) == 0 {
+		writeError(w, http.StatusBadRequest, "destination-only backups need at least one destination")
+		return
+	}
 	p, err := a.store.CreateProject(r.Context(), body.Name, body.Description, count, days, quota)
 	if err != nil {
 		writeError(w, http.StatusInternalServerError, "could not create project")
 		return
+	}
+	if destinationOnly || len(ids) > 0 {
+		p.DestinationOnly = destinationOnly
+		p.DestinationIDs = ids
+		p, err = a.store.UpdateProject(r.Context(), p)
+		if err != nil {
+			writeError(w, http.StatusInternalServerError, "could not create project")
+			return
+		}
 	}
 	actor := principalFrom(r)
 	a.store.AddAudit(r.Context(), actor.Actor(), "project.created", p.ID, p.Name)
@@ -694,18 +740,20 @@ func (a *API) updateProject(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusBadRequest, err.Error())
 		return
 	}
-	if body.DestinationID != nil {
-		destinationID := strings.TrimSpace(*body.DestinationID)
-		if destinationID != "" {
-			if _, err := a.store.GetDestination(r.Context(), destinationID); errors.Is(err, store.ErrNotFound) {
-				writeError(w, http.StatusBadRequest, "choose a backup destination that exists")
-				return
-			} else if err != nil {
-				writeError(w, http.StatusInternalServerError, "could not load destination")
-				return
-			}
+	if body.DestinationIDs != nil {
+		ids, err := a.cleanDestinationIDs(r.Context(), body.DestinationIDs)
+		if err != nil {
+			writeDestinationError(w, err)
+			return
 		}
-		current.DestinationID = destinationID
+		current.DestinationIDs = ids
+	}
+	if body.DestinationOnly != nil {
+		current.DestinationOnly = *body.DestinationOnly
+	}
+	if current.DestinationOnly && len(current.DestinationIDs) == 0 {
+		writeError(w, http.StatusBadRequest, "destination-only backups need at least one destination")
+		return
 	}
 	current.Name = body.Name
 	current.Description = body.Description
@@ -1068,29 +1116,35 @@ func (a *API) ingest(w http.ResponseWriter, r *http.Request, projectID string) {
 		return
 	}
 	sum := hex.EncodeToString(hasher.Sum(nil))
-	dest, err := a.store.BlobPath(sum)
-	if err != nil {
-		writeError(w, http.StatusInternalServerError, "could not store upload")
+	if project.DestinationOnly && len(project.DestinationIDs) == 0 {
+		writeError(w, http.StatusBadRequest, "destination-only backups need at least one destination")
 		return
 	}
-	if err := os.MkdirAll(filepath.Dir(dest), 0o755); err != nil {
-		writeError(w, http.StatusInternalServerError, "could not store upload")
-		return
-	}
-	_, statErr := os.Stat(dest)
-	switch {
-	case errors.Is(statErr, os.ErrNotExist):
-		if err := os.Rename(tmpName, dest); err != nil {
-			if _, err2 := os.Stat(dest); err2 != nil {
-				writeError(w, http.StatusInternalServerError, "could not store upload")
-				return
-			}
-		} else {
-			cleanup = false
+	if !project.DestinationOnly {
+		dest, err := a.store.BlobPath(sum)
+		if err != nil {
+			writeError(w, http.StatusInternalServerError, "could not store upload")
+			return
 		}
-	case statErr != nil:
-		writeError(w, http.StatusInternalServerError, "could not store upload")
-		return
+		if err := os.MkdirAll(filepath.Dir(dest), 0o755); err != nil {
+			writeError(w, http.StatusInternalServerError, "could not store upload")
+			return
+		}
+		_, statErr := os.Stat(dest)
+		switch {
+		case errors.Is(statErr, os.ErrNotExist):
+			if err := os.Rename(tmpName, dest); err != nil {
+				if _, err2 := os.Stat(dest); err2 != nil {
+					writeError(w, http.StatusInternalServerError, "could not store upload")
+					return
+				}
+			} else {
+				cleanup = false
+			}
+		case statErr != nil:
+			writeError(w, http.StatusInternalServerError, "could not store upload")
+			return
+		}
 	}
 	ctype := header.Header.Get("Content-Type")
 	if ctype == "" {
@@ -1101,17 +1155,23 @@ func (a *API) ingest(w http.ResponseWriter, r *http.Request, projectID string) {
 	} else {
 		ctype = "application/octet-stream"
 	}
+	runStatus := "success"
+	if project.DestinationOnly {
+		runStatus = "failed"
+	}
 	backup, err := a.store.CreateBackup(r.Context(), store.Backup{
-		ProjectID:   project.ID,
-		Name:        name,
-		Filename:    filename,
-		Kind:        kind,
-		Source:      source,
-		Note:        note,
-		Tags:        tags,
-		SizeBytes:   n,
-		Checksum:    sum,
-		ContentType: ctype,
+		ProjectID:       project.ID,
+		Name:            name,
+		Filename:        filename,
+		Kind:            kind,
+		Source:          source,
+		Note:            note,
+		Tags:            tags,
+		SizeBytes:       n,
+		Checksum:        sum,
+		ContentType:     ctype,
+		DestinationOnly: project.DestinationOnly,
+		RunStatus:       runStatus,
 	})
 	if err != nil {
 		a.store.ReleaseUnused(r.Context(), sum)
@@ -1148,6 +1208,24 @@ func (a *API) ingest(w http.ResponseWriter, r *http.Request, projectID string) {
 	}
 	if err == nil {
 		backup = fresh
+	}
+	if project.DestinationOnly {
+		cleanup = false
+		outcome, syncErr := replicate.PublishDestinationOnly(r.Context(), a.store, backup, tmpName)
+		if again, err := a.store.GetBackup(r.Context(), backup.ID); err == nil {
+			backup = again
+		}
+		if syncErr != nil {
+			log.Printf("destination-only: %v", syncErr)
+			writeError(w, http.StatusInternalServerError, "could not upload backup")
+			return
+		}
+		if outcome.Status == "failed" {
+			writeError(w, http.StatusBadGateway, "every destination failed; the local copy was removed")
+			return
+		}
+		writeJSON(w, http.StatusCreated, backup)
+		return
 	}
 	if _, err := replicate.SyncBackup(r.Context(), a.store, backup); err != nil {
 		log.Printf("replicate: %v", err)
@@ -1441,6 +1519,41 @@ func validateProject(body projectBody, updating bool) error {
 		return errors.New("status must be active or paused")
 	}
 	return nil
+}
+
+var errUnknownDestination = errors.New("choose a backup destination that exists")
+
+func writeDestinationError(w http.ResponseWriter, err error) {
+	if errors.Is(err, errUnknownDestination) {
+		writeError(w, http.StatusBadRequest, err.Error())
+		return
+	}
+	writeError(w, http.StatusInternalServerError, "could not load destination")
+}
+
+func (a *API) cleanDestinationIDs(ctx context.Context, ids []string) ([]string, error) {
+	if ids == nil {
+		return []string{}, nil
+	}
+	seen := map[string]struct{}{}
+	out := make([]string, 0, len(ids))
+	for _, id := range ids {
+		id = strings.TrimSpace(id)
+		if id == "" {
+			return nil, errUnknownDestination
+		}
+		if _, ok := seen[id]; ok {
+			continue
+		}
+		seen[id] = struct{}{}
+		if _, err := a.store.GetDestination(ctx, id); errors.Is(err, store.ErrNotFound) {
+			return nil, errUnknownDestination
+		} else if err != nil {
+			return nil, err
+		}
+		out = append(out, id)
+	}
+	return out, nil
 }
 
 func validScopes(scopes string) bool {

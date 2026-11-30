@@ -164,7 +164,10 @@ func (a *API) deleteDestination(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusInternalServerError, "could not load destination")
 		return
 	}
-	if err := a.store.DeleteDestination(r.Context(), id); err != nil {
+	if err := a.store.DeleteDestination(r.Context(), id); errors.Is(err, store.ErrLastDestination) {
+		writeError(w, http.StatusConflict, "this is the only destination for a destination-only project")
+		return
+	} else if err != nil {
 		writeError(w, http.StatusInternalServerError, "could not delete destination")
 		return
 	}

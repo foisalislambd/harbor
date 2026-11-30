@@ -21,7 +21,8 @@ The panel is at `/`. The API is at `/api/v1`. Run it on a PC, a VPS, or in Docke
 - Content-addressed blobs, so identical uploads share one file.
 - Schedules that turn overdue when a backup does not arrive in time.
 - Webhooks for `backup.created` and `backup.deleted`, signed with `X-Harbor-Signature`.
-- A second copy in object storage. Cloudflare R2, Backblaze B2, Amazon S3, Wasabi, Google Cloud Storage, DigitalOcean Spaces, Hetzner, Scaleway, Linode, Vultr, OVH, Exoscale, Storj, Tigris, Filebase, IDrive e2, Oracle, IBM, Alibaba, Tencent, Contabo, Supabase, MEGA, and self-hosted S3 (MinIO, Ceph, Garage, SeaweedFS, or another S3-compatible endpoint) use the same form. Harbor checks the bucket before saving. R2 and B2 stop at their 10 GB free allowance unless you allow more.
+- One or more copies in object storage. A project can select several destinations, and each backup is uploaded to all of them. The run is success when every destination stores it, partial when some fail, and failed when none do. Cloudflare R2, Backblaze B2, Amazon S3, Wasabi, Google Cloud Storage, DigitalOcean Spaces, Hetzner, Scaleway, Linode, Vultr, OVH, Exoscale, Storj, Tigris, Filebase, IDrive e2, Oracle, IBM, Alibaba, Tencent, Contabo, Supabase, MEGA, and self-hosted S3 (MinIO, Ceph, Garage, SeaweedFS, or another S3-compatible endpoint) use the same form. Harbor checks the bucket before saving. R2 and B2 stop at their 10 GB free allowance unless you allow more.
+- Destination-only backups. Turn this on for a project, or as the default for new projects in Settings. Harbor writes the upload to a temp file, sends it to every selected destination, then deletes the temp file. A destination-only project must have at least one destination. Download reads the archive back from a destination that succeeded. Retention deletes those remote objects. The project quota counts local bytes only.
 - A Telegram destination. Create an application at my.telegram.org, sign in as your account, and Harbor uploads each backup as a document. The api hash and MTProto session are encrypted at rest and are not shown again.
 - An audit log, extra panel users, and a background retention pass every 15 minutes.
 
@@ -53,7 +54,7 @@ Harbor uploads with the MTProto API as your user account, the same way Telethon,
 2. In Harbor, open Destinations, choose Telegram, and enter the api_id, api_hash, and the phone number of the account that should send backups.
 3. Leave the target empty to use Saved Messages. Otherwise enter a public `@username`, an invite link, or the numeric id of a chat already on that account. A forum topic id is optional. An invite link joins the chat if you are not already in it.
 4. Save the destination. On the Destinations page, scan the QR code from the Telegram app: Settings, Devices, Link Desktop Device. If the account has a cloud password, enter it. Phone-code login is under “Use phone code instead”. Log out on the same card to revoke the session. The api hash and session stay encrypted.
-5. Choose that destination on a project. Each backup is one document. The caption includes the project, backup name, kind, size, timestamp, and the SHA-256 of the whole file.
+5. Choose one or more destinations on a project. Each backup is uploaded to every selected destination. For Telegram, each backup is one document. The caption includes the project, backup name, kind, size, timestamp, and the SHA-256 of the whole file.
 
 A regular account can send one document of up to 2 GB (4000 parts of 512 KB). A Premium account can send 4 GB (8000 parts). Harbor reads the Premium flag on the signed-in user. Anything larger is split into numbered files named `harbor-<name>-partNN-of-NN.bin`. Download those parts in order and join them:
 
@@ -225,8 +226,9 @@ Content-Type: multipart/form-data
   source  optional, up to 200 characters. The app that made the file.
   note    optional, up to 2000 characters.
   tags    optional, up to 500 characters.
-201 JSON is the backup: id, project_id, project_name, name, filename, kind, source, note, tags, size_bytes, checksum_sha256, content_type, created_at.
-409 means the project is paused. 413 means the file is over the upload limit or the project quota.
+201 JSON is the backup: id, project_id, project_name, name, filename, kind, source, note, tags, size_bytes, checksum_sha256, content_type, destination_only, run_status, created_at, and copies (one entry per destination, with status, size_bytes, and remote_path).
+run_status is success when every selected destination stored the file, partial when some did, and failed when none did. destination_only true means the archive was not kept on the Harbor machine.
+409 means the project is paused. 413 means the file is over the upload limit or the project quota. 502 means a destination-only backup failed on every destination and the local temp file was removed.
 
 Example:
 curl -X POST https://your-harbor.example/api/v1/push \
@@ -246,7 +248,7 @@ GET https://your-harbor.example/api/v1/backups/{id}
 
 5. Download the file.
 GET https://your-harbor.example/api/v1/backups/{id}/download
-The body is the file. Content-Disposition carries the filename. The X-Checksum-Sha256 header is the sha256 hex. Compare it with checksum_sha256 before trusting the file.
+The body is the file. Content-Disposition carries the filename. The X-Checksum-Sha256 header is the sha256 hex. Compare it with checksum_sha256 before trusting the file. A destination-only backup is read from a destination that stored it.
 
 6. Delete a backup only when I ask.
 DELETE https://your-harbor.example/api/v1/backups/{id}

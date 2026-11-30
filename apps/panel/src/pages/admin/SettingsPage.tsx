@@ -69,7 +69,10 @@ export default function SettingsPage() {
             setError(null);
             void api("/api/v1/settings", {
               method: "PUT",
-              body: JSON.stringify({ instance_name: settings.instance_name }),
+              body: JSON.stringify({
+                instance_name: settings.instance_name,
+                destination_only_default: settings.destination_only_default,
+              }),
             })
               .then(() => setMessage("Instance name saved"))
               .catch((err: unknown) => setError(err instanceof Error ? err.message : "Could not save settings"));
@@ -80,6 +83,21 @@ export default function SettingsPage() {
             <label className="block max-w-md">
               <span className={labelClass}>Name</span>
               <input className={fieldClass} value={settings.instance_name} onChange={(e) => setSettings({ ...settings, instance_name: e.target.value })} readOnly={!isOwner} />
+            </label>
+            <label className="flex items-start gap-3">
+              <input
+                type="checkbox"
+                className="mt-1 h-4 w-4 accent-brand-500"
+                checked={settings.destination_only_default}
+                disabled={!isOwner}
+                onChange={(e) => setSettings({ ...settings, destination_only_default: e.target.checked })}
+              />
+              <span>
+                <span className={labelClass}>New projects are destination-only</span>
+                <span className="block text-xs text-gray-500">
+                  A new project starts without a local copy. It still needs at least one destination before it can be saved that way.
+                </span>
+              </span>
             </label>
             <p className="text-sm text-gray-500">
               Version {settings.version} · data directory {settings.data_dir} · max upload {formatBytes(settings.max_upload_bytes)}

@@ -2,6 +2,7 @@ package store
 
 import (
 	"context"
+	"database/sql"
 	"errors"
 	"os"
 	"path/filepath"
@@ -215,6 +216,104 @@ func writeBlob(t *testing.T, st *Store, sum string) {
 	}
 	if err := os.WriteFile(path, []byte(sum), 0o644); err != nil {
 		t.Fatal(err)
+	}
+}
+
+func TestMigrateLegacyDestinationColumn(t *testing.T) {
+	dir := t.TempDir()
+	db, err := sql.Open("sqlite", sqliteDSN(filepath.Join(dir, "harbor.db")))
+	if err != nil {
+		t.Fatal(err)
+	}
+	legacy := `
+CREATE TABLE projects (
+  id TEXT PRIMARY KEY,
+  name TEXT NOT NULL,
+  slug TEXT NOT NULL UNIQUE,
+  description TEXT NOT NULL DEFAULT '',
+  status TEXT NOT NULL DEFAULT 'active',
+  retention_count INTEGER NOT NULL DEFAULT 14,
+  retention_days INTEGER NOT NULL DEFAULT 30,
+  quota_bytes INTEGER NOT NULL DEFAULT 0,
+  destination_id TEXT,
+  created_at TEXT NOT NULL,
+  updated_at TEXT NOT NULL
+);
+CREATE TABLE destinations (
+  id TEXT PRIMARY KEY,
+  name TEXT NOT NULL,
+  provider TEXT NOT NULL,
+  account_id TEXT NOT NULL,
+  access_key_id TEXT NOT NULL,
+  secret_access_key TEXT NOT NULL,
+  bucket TEXT NOT NULL,
+  jurisdiction TEXT NOT NULL DEFAULT '',
+  key_prefix TEXT NOT NULL DEFAULT 'harbor',
+  created_at TEXT NOT NULL,
+  updated_at TEXT NOT NULL
+);
+CREATE TABLE backups (
+  id TEXT PRIMARY KEY,
+  project_id TEXT NOT NULL,
+  name TEXT NOT NULL,
+  filename TEXT NOT NULL,
+  kind TEXT NOT NULL DEFAULT 'archive',
+  source TEXT NOT NULL DEFAULT '',
+  note TEXT NOT NULL DEFAULT '',
+  tags TEXT NOT NULL DEFAULT '',
+  size_bytes INTEGER NOT NULL,
+  checksum_sha256 TEXT NOT NULL,
+  content_type TEXT NOT NULL DEFAULT 'application/octet-stream',
+  created_at TEXT NOT NULL
+);
+CREATE TABLE webhooks (
+  id TEXT PRIMARY KEY,
+  project_id TEXT NOT NULL,
+  url TEXT NOT NULL,
+  secret TEXT NOT NULL,
+  events TEXT NOT NULL,
+  created_at TEXT NOT NULL
+);
+INSERT INTO destinations (id, name, provider, account_id, access_key_id, secret_access_key, bucket, key_prefix, created_at, updated_at)
+VALUES ('dst_old', 'Cloud', 'cloudflare_r2', 'acct', 'key', '', 'backups', 'harbor', '2024-01-01T00:00:00Z', '2024-01-01T00:00:00Z');
+INSERT INTO projects (id, name, slug, description, status, retention_count, retention_days, quota_bytes, destination_id, created_at, updated_at)
+VALUES ('prj_old', 'Ledger', 'ledger', '', 'active', 14, 30, 0, 'dst_old', '2024-01-01T00:00:00Z', '2024-01-01T00:00:00Z');
+INSERT INTO backups (id, project_id, name, filename, kind, size_bytes, checksum_sha256, created_at)
+VALUES ('bak_old', 'prj_old', 'nightly', 'dump.bin', 'archive', 4, 'aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa', '2024-01-02T00:00:00Z');
+`
+	if _, err := db.Exec(legacy); err != nil {
+		t.Fatal(err)
+	}
+	if err := db.Close(); err != nil {
+		t.Fatal(err)
+	}
+
+	st, err := Open(dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { st.Close() })
+
+	var legacyCol int
+	if err := st.db.QueryRow(`SELECT COUNT(*) FROM pragma_table_info('projects') WHERE name = 'destination_id'`).Scan(&legacyCol); err != nil {
+		t.Fatal(err)
+	}
+	if legacyCol != 0 {
+		t.Fatal("destination_id column was kept")
+	}
+	project, err := st.GetProject(context.Background(), "prj_old")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if project.DestinationOnly || len(project.DestinationIDs) != 1 || project.DestinationIDs[0] != "dst_old" || project.Destinations[0].Name != "Cloud" {
+		t.Fatalf("migrated project %+v", project)
+	}
+	backup, err := st.GetBackup(context.Background(), "bak_old")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if backup.DestinationOnly || backup.RunStatus != "success" {
+		t.Fatalf("migrated backup %+v", backup)
 	}
 }
 

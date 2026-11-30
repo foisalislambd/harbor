@@ -11,14 +11,17 @@ import { useSearchParams } from "react-router-dom";
 
 const pageSize = ADMIN_PAGE_SIZE;
 
-function copyLabel(backup: Backup) {
-  if (!backup.copies?.length) return "This machine";
-  const extra = backup.copies.map((copy) => {
-    if (copy.status === "synced") return copy.name;
-    if (copy.status === "skipped") return `${copy.name} (free limit)`;
-    return `${copy.name} (failed)`;
-  });
-  return `This machine + ${extra.join(", ")}`;
+function copyLabel(status: string) {
+  if (status === "synced") return "Success";
+  if (status === "skipped") return "Skipped";
+  if (status === "failed") return "Failed";
+  return status;
+}
+
+function runClass(status: string) {
+  if (status === "success") return "bg-success-50 text-success-600 dark:bg-success-500/15 dark:text-success-500";
+  if (status === "partial") return "bg-orange-50 text-orange-700 dark:bg-orange-500/15 dark:text-orange-300";
+  return "bg-error-50 text-error-600 dark:bg-error-500/15 dark:text-error-500";
 }
 
 export default function BackupsPage() {
@@ -221,6 +224,12 @@ export default function BackupsPage() {
                   <td className="px-4 py-3">
                     <p className="font-medium text-gray-900 dark:text-white">{backup.name}</p>
                     <p className="text-xs text-gray-500">{backup.checksum_sha256.slice(0, 12)}…</p>
+                    <div className="mt-1 flex flex-wrap gap-1">
+                      {backup.destination_only && (
+                        <span className="rounded-full bg-brand-50 px-2 py-0.5 text-xs font-medium text-brand-700 dark:bg-brand-500/15 dark:text-brand-200">Destination only</span>
+                      )}
+                      <span className={`rounded-full px-2 py-0.5 text-xs font-medium capitalize ${runClass(backup.run_status)}`}>{backup.run_status}</span>
+                    </div>
                   </td>
                   <td className="px-4 py-3">{backup.project_name}</td>
                   <td className="px-4 py-3">
@@ -228,13 +237,25 @@ export default function BackupsPage() {
                       {backup.kind}
                     </span>
                   </td>
-                  <td className="px-4 py-3">{formatBytes(backup.size_bytes)}</td>
-                  <td className="px-4 py-3">{formatWhen(backup.created_at)}</td>
+                  <td className="whitespace-nowrap px-4 py-3">{formatBytes(backup.size_bytes)}</td>
+                  <td className="whitespace-nowrap px-4 py-3">{formatWhen(backup.created_at)}</td>
                   <td className="px-4 py-3">
-                    <p>{copyLabel(backup)}</p>
-                    {backup.copies?.filter((copy) => copy.error).map((copy) => (
-                      <p key={copy.destination_id} className="mt-1 text-xs text-error-500">{copy.error}</p>
-                    ))}
+                    {backup.destination_only ? (
+                      <p className="text-xs text-gray-500">No local copy</p>
+                    ) : (
+                      <p className="text-xs text-gray-500">This machine</p>
+                    )}
+                    <ul className="mt-1 space-y-1">
+                      {backup.copies?.map((copy) => (
+                        <li key={copy.destination_id} className="text-xs text-gray-700 dark:text-gray-200">
+                          <span className="font-medium">{copy.name}</span>
+                          {" · "}{copyLabel(copy.status)}
+                          {" · "}{formatBytes(copy.size_bytes)}
+                          {copy.remote_path && <span className="mt-0.5 block break-all font-mono text-[11px] text-gray-500">{copy.remote_path}</span>}
+                          {copy.error && <span className="mt-0.5 block text-error-500">{copy.error}</span>}
+                        </li>
+                      ))}
+                    </ul>
                     {backup.copies?.some((copy) => copy.status !== "synced") && (
                       <button
                         type="button"
@@ -254,7 +275,9 @@ export default function BackupsPage() {
                     <div className="flex justify-end gap-1">
                       <button
                         type="button"
-                        className={quietButtonClass}
+                        className={`${quietButtonClass} disabled:cursor-not-allowed disabled:opacity-60`}
+                        title={backup.destination_only ? "Download from a destination" : "Download"}
+                        disabled={backup.destination_only && backup.run_status === "failed"}
                         onClick={() => {
                           void downloadBackup(backup.id, backup.filename).catch((err: unknown) =>
                             setError(err instanceof Error ? err.message : "Download failed"),

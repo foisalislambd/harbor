@@ -4,11 +4,18 @@ import { AdminEmptyState } from "@/components/admin/ui/admin-empty-state";
 import { AdminLoading } from "@/components/admin/ui/admin-loading";
 import { AdminPagination } from "@/components/admin/ui/admin-pagination";
 import { fieldClass, labelClass, primaryButtonClass, quietButtonClass } from "@/lib/fields";
-import { api, formatBytes, type Project } from "@/lib/harbor-api";
+import { api, formatBytes, type Destination, type DestinationList, type Project, type Settings } from "@/lib/harbor-api";
 import { CARD_PAGE_SIZE, slicePage } from "@/lib/page-slice";
 import { FolderKanban, X } from "lucide-react";
 import { useEffect, useState } from "react";
 import { Link } from "react-router-dom";
+import { ProviderLogo } from "@/components/provider-logo";
+
+function projectWhere(project: Project) {
+  const names = (project.destinations ?? []).map((item) => item.name).join(", ");
+  if (project.destination_only) return names ? `Destination only · ${names}` : "Destination only";
+  return names ? `This machine + ${names}` : "This machine";
+}
 
 const emptyForm = {
   name: "",
@@ -25,6 +32,25 @@ export default function ProjectsPage() {
   const [error, setError] = useState<string | null>(null);
   const [saving, setSaving] = useState(false);
   const [page, setPage] = useState(1);
+  const [destinationOnly, setDestinationOnly] = useState(false);
+  const [destinationIDs, setDestinationIDs] = useState<string[]>([]);
+  const [destinations, setDestinations] = useState<Destination[]>([]);
+
+  async function openCreate() {
+    setError(null);
+    try {
+      const [settings, destinationRes] = await Promise.all([
+        api<Settings>("/api/v1/settings"),
+        api<DestinationList>("/api/v1/destinations"),
+      ]);
+      setDestinationOnly(settings.destination_only_default);
+      setDestinationIDs([]);
+      setDestinations(destinationRes.items);
+      setOpen(true);
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "Could not open the form");
+    }
+  }
 
   async function load() {
     const res = await api<{ items: Project[] }>("/api/v1/projects");
@@ -58,10 +84,13 @@ export default function ProjectsPage() {
           retention_count: Number(form.retention_count),
           retention_days: Number(form.retention_days),
           quota_bytes: Math.round(Number(form.quota_gb) * 1024 * 1024 * 1024),
+          destination_only: destinationOnly,
+          destination_ids: destinationIDs,
         }),
       });
       setOpen(false);
       setForm(emptyForm);
+      setDestinationIDs([]);
       setPage(1);
       await load();
     } catch (err) {
@@ -79,7 +108,7 @@ export default function ProjectsPage() {
     <div className="admin-content space-y-6">
       <AdminPageHeader
         title="Projects"
-        actions={<AdminAddButton label="New project" onClick={() => setOpen(true)} />}
+        actions={<AdminAddButton label="New project" onClick={() => void openCreate()} />}
       />
       {error && <p className="text-sm text-error-500">{error}</p>}
       {projects && projects.length === 0 ? (
@@ -87,7 +116,7 @@ export default function ProjectsPage() {
           <AdminEmptyState
             icon={FolderKanban}
             title="No projects yet"
-            action={<AdminAddButton label="New project" onClick={() => setOpen(true)} />}
+            action={<AdminAddButton label="New project" onClick={() => void openCreate()} />}
           />
         </div>
       ) : (
@@ -113,7 +142,7 @@ export default function ProjectsPage() {
                     </span>
                   </div>
                   <p className="mt-1 truncate text-xs text-gray-500">
-                    {project.backup_count} backups · {formatBytes(project.used_bytes)} · {project.destination_name || "This machine"}
+                    {project.backup_count} backups · {formatBytes(project.used_bytes)} · {projectWhere(project)}
                   </p>
                 </div>
               </div>
@@ -170,10 +199,42 @@ export default function ProjectsPage() {
                   <input className={fieldClass} type="number" min={0} value={form.quota_gb} onChange={(e) => setForm({ ...form, quota_gb: Number(e.target.value) })} />
                 </label>
               </div>
+              <label className="flex items-start gap-3">
+                <input type="checkbox" className="mt-1 h-4 w-4 accent-brand-500" checked={destinationOnly} onChange={(e) => setDestinationOnly(e.target.checked)} />
+                <span>
+                  <span className={labelClass}>Destination only</span>
+                  <span className="block text-xs text-gray-500">Do not keep a local copy. At least one destination is required.</span>
+                </span>
+              </label>
+              {destinations.length > 0 && (
+                <fieldset>
+                  <legend className={labelClass}>Destinations</legend>
+                  <div className="grid gap-2">
+                    {destinations.map((destination) => {
+                      const checked = destinationIDs.includes(destination.id);
+                      return (
+                        <label key={destination.id} className="flex items-center gap-3 rounded-lg border border-gray-200 px-3 py-2 dark:border-gray-700">
+                          <input
+                            type="checkbox"
+                            className="h-4 w-4 accent-brand-500"
+                            checked={checked}
+                            onChange={() => setDestinationIDs(checked ? destinationIDs.filter((id) => id !== destination.id) : [...destinationIDs, destination.id])}
+                          />
+                          <ProviderLogo id={destination.provider} />
+                          <span className="text-sm text-gray-900 dark:text-white">{destination.name}</span>
+                        </label>
+                      );
+                    })}
+                  </div>
+                </fieldset>
+              )}
+              {destinationOnly && destinationIDs.length === 0 && (
+                <p className="text-sm text-error-500">Select at least one destination.</p>
+              )}
             </div>
             <div className="flex justify-end gap-2 border-t border-gray-200 px-5 py-4 dark:border-[#3a4860]">
               <button type="button" className={quietButtonClass} onClick={() => setOpen(false)}>Cancel</button>
-              <button type="submit" className={primaryButtonClass} disabled={saving}>{saving ? "Saving…" : "Create"}</button>
+              <button type="submit" className={primaryButtonClass} disabled={saving || (destinationOnly && destinationIDs.length === 0)}>{saving ? "Saving…" : "Create"}</button>
             </div>
           </form>
         </div>
