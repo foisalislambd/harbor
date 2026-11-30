@@ -76,7 +76,7 @@ export function AdminSidebar() {
           <button
             type="button"
             onClick={closeMobileSidebar}
-            className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg text-gray-500 hover:bg-gray-100 dark:hover:bg-white/10"
+            className="flex h-11 w-11 shrink-0 items-center justify-center rounded-lg text-gray-500 hover:bg-gray-100 dark:hover:bg-white/10"
             aria-label="Close menu"
           >
             <X className="h-5 w-5" />
@@ -105,7 +105,7 @@ export function AdminSidebar() {
                   onClick={closeMobileSidebar}
                   title={!showLabels ? item.name : undefined}
                   aria-current={active ? "page" : undefined}
-                  className={`group relative flex items-center gap-2.5 rounded-lg px-3 py-2 text-sm font-medium transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-500/40 ${
+                  className={`group relative flex min-h-11 items-center gap-2.5 rounded-lg px-3 py-2.5 text-sm font-medium transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-500/40 ${
                     active
                       ? "bg-brand-500 text-white shadow-sm shadow-brand-500/20"
                       : "text-gray-600 hover:bg-gray-100 dark:text-gray-300 dark:hover:bg-white/8"

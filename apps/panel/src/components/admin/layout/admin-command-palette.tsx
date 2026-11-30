@@ -164,7 +164,7 @@ function PaletteBody({ onClose }: { onClose: () => void }) {
                 onMouseMove={() => setActive(index)}
                 onClick={() => command.run()}
                 className={cn(
-                  "flex cursor-pointer items-center gap-3 rounded-lg px-3 py-2.5 text-sm",
+                  "flex min-h-11 cursor-pointer items-center gap-3 rounded-lg px-3 py-2.5 text-sm",
                   selected ? "bg-brand-500 text-white" : "text-gray-700 dark:text-gray-300",
                 )}
               >

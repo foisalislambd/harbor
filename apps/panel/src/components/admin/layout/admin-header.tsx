@@ -35,11 +35,11 @@ export function AdminHeader() {
 
   return (
     <header className="admin-topbar sticky top-0 z-30 w-full bg-white dark:bg-gray-900">
-      <div className="flex h-full items-center gap-3 px-3 sm:gap-4 sm:px-4">
+      <div className="flex h-full min-w-0 items-center gap-2 px-3 sm:gap-3 sm:px-4">
         <button
           type="button"
           onClick={toggleMobileSidebar}
-          className={`flex h-9 w-9 shrink-0 items-center justify-center rounded-lg border border-gray-200 text-gray-600 transition hover:bg-gray-50 dark:border-gray-800 dark:text-gray-400 dark:hover:bg-white/5 ${isDesktop ? "lg:hidden" : ""}`}
+          className={`flex h-11 w-11 shrink-0 items-center justify-center rounded-lg border border-gray-200 text-gray-600 transition hover:bg-gray-50 dark:border-gray-800 dark:text-gray-400 dark:hover:bg-white/5 ${isDesktop ? "lg:hidden" : ""}`}
           aria-label={!isDesktop && isMobileOpen ? "Close menu" : "Open menu"}
           aria-expanded={!isDesktop ? isMobileOpen : undefined}
         >
@@ -48,19 +48,19 @@ export function AdminHeader() {
 
         <Link to="/" className="flex min-w-0 items-center gap-2 lg:hidden">
           <BrandMark className="h-9 w-9" />
-          <span className="truncate text-base font-semibold text-gray-900 dark:text-white">{adminConfig.brand.name}</span>
+          <span className="hidden truncate text-base font-semibold text-gray-900 min-[400px]:inline dark:text-white">{adminConfig.brand.name}</span>
         </Link>
 
         <div className="hidden flex-1 lg:block lg:max-w-lg">
           <button
             type="button"
             onClick={() => setPaletteOpen(true)}
-            className="flex h-9 w-full items-center gap-2 rounded-lg border border-gray-200 bg-gray-50 pr-2 pl-3 text-sm text-gray-500 transition hover:border-gray-300 hover:bg-white dark:border-gray-800 dark:bg-white/5 dark:text-gray-400 dark:hover:border-gray-700"
+            className="flex h-11 w-full min-w-0 items-center gap-2 rounded-lg border border-gray-200 bg-gray-50 pr-2 pl-3 text-sm text-gray-500 transition hover:border-gray-300 hover:bg-white dark:border-gray-800 dark:bg-white/5 dark:text-gray-400 dark:hover:border-gray-700"
             aria-label="Search pages and actions"
             aria-keyshortcuts="Control+K Meta+K"
           >
             <Search className="h-4 w-4 shrink-0 text-gray-400" aria-hidden />
-            <span className="flex-1 text-left">Search pages and backups…</span>
+            <span className="min-w-0 flex-1 truncate text-left">Search pages and backups…</span>
             <kbd className="rounded-md border border-gray-200 bg-white px-1.5 py-0.5 text-[11px] font-medium text-gray-500 dark:border-gray-700 dark:bg-gray-900">
               {isMac ? "⌘" : "Ctrl"} K
             </kbd>
@@ -71,7 +71,7 @@ export function AdminHeader() {
           <button
             type="button"
             onClick={() => setPaletteOpen(true)}
-            className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg border border-gray-200 text-gray-600 lg:hidden dark:border-gray-800 dark:text-gray-400"
+            className="flex h-11 w-11 shrink-0 items-center justify-center rounded-lg border border-gray-200 text-gray-600 lg:hidden dark:border-gray-800 dark:text-gray-400"
             aria-label="Search pages and actions"
           >
             <Search className="h-4 w-4" aria-hidden />

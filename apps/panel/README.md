@@ -14,4 +14,4 @@ npm test
 npx playwright install chromium && npm run test:e2e
 ```
 
-`npm test` runs Vitest. `npm run test:e2e` builds the panel and drives a local `harbor serve` unless `HARBOR_URL` is already set.
+`npm test` runs Vitest. `npm run test:e2e` builds the panel and drives a local `harbor serve` unless `HARBOR_URL` is already set. The suite includes viewport checks at 360, 390, 768, 1024, 1280, and 1440 pixels.

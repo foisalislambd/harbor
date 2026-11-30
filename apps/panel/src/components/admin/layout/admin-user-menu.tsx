@@ -46,7 +46,7 @@ export function AdminUserMenu() {
         ref={triggerRef}
         type="button"
         onClick={() => setOpen((v) => !v)}
-        className="flex h-10 items-center gap-2 rounded-lg border border-gray-200 bg-white pr-2.5 pl-1 text-sm font-medium transition hover:bg-gray-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-500/30 dark:border-gray-700 dark:bg-[#0c111d] dark:hover:bg-white/5"
+        className="flex h-11 items-center gap-2 rounded-lg border border-gray-200 bg-white pr-2 pl-1 text-sm font-medium transition hover:bg-gray-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-500/30 dark:border-gray-700 dark:bg-[#0c111d] dark:hover:bg-white/5"
         aria-expanded={open}
         aria-haspopup="menu"
         aria-controls={menuId}

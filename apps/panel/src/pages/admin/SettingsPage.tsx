@@ -92,7 +92,7 @@ export default function SettingsPage() {
             <label className="flex items-start gap-3">
               <input
                 type="checkbox"
-                className="mt-1 h-4 w-4 accent-brand-500"
+                className="mt-1 h-5 w-5 accent-brand-500"
                 checked={settings.destination_only_default}
                 disabled={!isOwner}
                 onChange={(e) => setSettings({ ...settings, destination_only_default: e.target.checked })}
@@ -104,10 +104,10 @@ export default function SettingsPage() {
                 </span>
               </span>
             </label>
-            <p className="text-sm text-gray-500">
+            <p className="admin-break text-sm text-gray-500">
               Version {settings.version} · data directory {settings.data_dir} · max upload {formatBytes(settings.max_upload_bytes)}
             </p>
-            {isOwner && <button className={primaryButtonClass} type="submit">Save</button>}
+            {isOwner && <button className={`${primaryButtonClass} w-full sm:w-auto`} type="submit">Save</button>}
           </div>
         </form>
       )}
@@ -142,7 +142,7 @@ export default function SettingsPage() {
               <input className={fieldClass} type="password" autoComplete="new-password" minLength={8} value={nextPassword} onChange={(e) => setNextPassword(e.target.value)} required />
             </label>
           </div>
-          <button className={primaryButtonClass} type="submit">Update password</button>
+          <button className={`${primaryButtonClass} w-full sm:w-auto`} type="submit">Update password</button>
         </div>
       </form>
 
@@ -151,7 +151,7 @@ export default function SettingsPage() {
           <AdminSectionTitle icon={Users} title="Team" description="Owners can add and remove panel users." />
           {isOwner && (
           <form
-            className="grid gap-3 md:grid-cols-4"
+            className="grid gap-3 sm:grid-cols-2 xl:grid-cols-4"
             onSubmit={(e) => {
               e.preventDefault();
               setError(null);
@@ -178,15 +178,15 @@ export default function SettingsPage() {
               <span className={labelClass}>Password</span>
               <input className={fieldClass} type="password" autoComplete="new-password" minLength={8} value={password} onChange={(e) => setPassword(e.target.value)} required />
             </label>
-            <button className={primaryButtonClass} type="submit">Add user</button>
+            <button className={`${primaryButtonClass} w-full sm:col-span-2 xl:col-span-1 xl:w-auto xl:self-end`} type="submit">Add user</button>
           </form>
           )}
           <ul className="divide-y divide-gray-100 dark:divide-gray-800">
             {slicePage(users, userPage, SECTION_PAGE_SIZE).rows.map((user) => (
-              <li key={user.id} className="flex items-center justify-between py-3 text-sm">
-                <span>
-                  <span className="font-medium text-gray-900 dark:text-white">{user.name}</span>
-                  <span className="text-gray-500"> · {user.email} · {user.role}</span>
+              <li key={user.id} className="flex flex-col gap-2 py-3 text-sm sm:flex-row sm:items-center sm:justify-between">
+                <span className="min-w-0">
+                  <span className="block font-medium text-gray-900 dark:text-white">{user.name}</span>
+                  <span className="admin-break block text-gray-500">{user.email} · {user.role}</span>
                 </span>
                 {isOwner && user.id !== admin?.id && (
                   <button

@@ -1,6 +1,11 @@
+html {
+  overflow-x: clip;
+}
+
 .admin-shell {
   font-family: var(--font-admin-sans), ui-sans-serif, system-ui, sans-serif;
   background-color: #f2f4f7;
+  max-width: 100%;
 }
 
 .dark .admin-shell {
@@ -46,6 +51,7 @@ select.admin-field {
 
 .admin-code {
   overflow-x: auto;
+  max-width: 100%;
   border-radius: 0.75rem;
   border: 1px solid #e4e7ec;
   background-color: #f2f4f7;
@@ -53,6 +59,11 @@ select.admin-field {
   font-size: 0.75rem;
   line-height: 1.5;
   color: #101828;
+  overflow-wrap: anywhere;
+}
+
+.admin-break {
+  overflow-wrap: anywhere;
 }
 
 .dark .admin-code {
@@ -519,6 +530,7 @@ select.admin-field {
 @keyframes admin-fade-in { from { opacity: 0; } }
 @keyframes admin-dialog-in {
   from { opacity: 0; transform: translateY(8px) scale(0.98); }
+  to { opacity: 1; transform: none; }
 }
 
 @media (prefers-reduced-motion: reduce) {
@@ -551,4 +563,16 @@ select.admin-field {
 .dark .admin-shell .text-success-600,
 .dark .admin-portal .text-success-600 {
   color: #32d583;
+}
+
+@media (max-width: 639px) {
+  .admin-portal .admin-btn,
+  .admin-shell .admin-btn {
+    min-height: 2.75rem;
+  }
+
+  .admin-portal [role="dialog"] .admin-btn,
+  .admin-shell [role="dialog"] .admin-btn {
+    width: 100%;
+  }
 }

@@ -202,18 +202,18 @@ export default function ProjectsPage() {
       )}
 
       {open && (
-        <div className="fixed inset-0 z-50 flex items-end justify-center bg-gray-950/50 p-4 sm:items-center" onClick={() => setOpen(false)}>
+        <div className="fixed inset-0 z-50 flex items-end justify-center bg-gray-950/50 p-0 sm:items-center sm:p-4" onClick={() => setOpen(false)}>
           <form
             role="dialog"
             aria-modal="true"
             aria-labelledby="new-project-title"
             onClick={(e) => e.stopPropagation()}
             onSubmit={createProject}
-            className="admin-dialog w-full max-w-md overflow-hidden rounded-xl border border-gray-200 bg-white shadow-xl dark:border-[#3a4860] dark:bg-[#243044]"
+            className="admin-dialog max-h-[92dvh] w-full max-w-md overflow-y-auto rounded-t-2xl border border-gray-200 bg-white shadow-xl sm:rounded-xl dark:border-[#3a4860] dark:bg-[#243044]"
           >
-            <div className="flex items-center justify-between border-b border-gray-200 px-5 py-4 dark:border-[#3a4860]">
+            <div className="flex items-center justify-between border-b border-gray-200 px-4 py-4 sm:px-5 dark:border-[#3a4860]">
               <h2 id="new-project-title" className="text-base font-semibold text-gray-900 dark:text-white">New project</h2>
-              <button type="button" onClick={() => setOpen(false)} className="flex h-8 w-8 items-center justify-center rounded-lg text-gray-500 hover:bg-gray-100 dark:hover:bg-white/10" aria-label="Close">
+              <button type="button" onClick={() => setOpen(false)} className="flex h-11 w-11 items-center justify-center rounded-lg text-gray-500 hover:bg-gray-100 dark:hover:bg-white/10" aria-label="Close">
                 <X className="h-4 w-4" />
               </button>
             </div>
@@ -226,7 +226,7 @@ export default function ProjectsPage() {
                 <span className={labelClass}>Description</span>
                 <input className={fieldClass} placeholder="Optional" value={form.description} onChange={(e) => setForm({ ...form, description: e.target.value })} />
               </label>
-              <div className="grid grid-cols-3 gap-3">
+              <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
                 <label className="block">
                   <span className={labelClass}>Keep last</span>
                   <input className={fieldClass} type="number" min={0} value={form.retention_count} onChange={(e) => setForm({ ...form, retention_count: Number(e.target.value) })} />
@@ -241,7 +241,7 @@ export default function ProjectsPage() {
                 </label>
               </div>
               <label className="flex items-start gap-3">
-                <input type="checkbox" className="mt-1 h-4 w-4 accent-brand-500" checked={destinationOnly} onChange={(e) => setDestinationOnly(e.target.checked)} />
+                <input type="checkbox" className="mt-1 h-5 w-5 accent-brand-500" checked={destinationOnly} onChange={(e) => setDestinationOnly(e.target.checked)} />
                 <span>
                   <span className={labelClass}>Destination only</span>
                   <span className="block text-xs text-gray-500">Do not keep a local copy. At least one destination is required.</span>
@@ -254,10 +254,10 @@ export default function ProjectsPage() {
                     {destinations.map((destination) => {
                       const checked = destinationIDs.includes(destination.id);
                       return (
-                        <label key={destination.id} className="flex items-center gap-3 rounded-lg border border-gray-200 px-3 py-2 dark:border-gray-700">
+                        <label key={destination.id} className="flex min-h-11 items-center gap-3 rounded-lg border border-gray-200 px-3 py-2 dark:border-gray-700">
                           <input
                             type="checkbox"
-                            className="h-4 w-4 accent-brand-500"
+                            className="h-5 w-5 accent-brand-500"
                             checked={checked}
                             onChange={() => setDestinationIDs(checked ? destinationIDs.filter((id) => id !== destination.id) : [...destinationIDs, destination.id])}
                           />
@@ -273,7 +273,7 @@ export default function ProjectsPage() {
                 <p className="text-sm text-error-500">Select at least one destination.</p>
               )}
             </div>
-            <div className="flex justify-end gap-2 border-t border-gray-200 px-5 py-4 dark:border-[#3a4860]">
+            <div className="flex flex-col-reverse gap-2 border-t border-gray-200 px-4 py-4 sm:flex-row sm:justify-end sm:px-5 dark:border-[#3a4860] [&>button]:w-full sm:[&>button]:w-auto">
               <button type="button" className={quietButtonClass} onClick={() => setOpen(false)}>Cancel</button>
               <button type="submit" className={primaryButtonClass} disabled={saving || (destinationOnly && destinationIDs.length === 0)}>{saving ? "Saving…" : "Create"}</button>
             </div>

@@ -40,7 +40,7 @@ export default function DashboardPage() {
   return (
     <div className="admin-content space-y-5">
       <DashboardWelcome />
-      <div className="grid grid-cols-2 gap-4 lg:grid-cols-4">
+      <div className="grid grid-cols-2 gap-3 sm:gap-4 lg:grid-cols-4">
         {cards.map((card) => {
           const Icon = card.icon;
           return (
@@ -50,9 +50,9 @@ export default function DashboardPage() {
                   <span className="admin-icon-well">
                     <Icon className="h-4 w-4" aria-hidden />
                   </span>
-                  <p className="text-sm font-medium text-gray-500">{card.label}</p>
+                  <p className="truncate text-xs font-medium text-gray-500 sm:text-sm">{card.label}</p>
                 </div>
-                <p className="mt-2 truncate text-3xl font-semibold tracking-tight text-gray-900 dark:text-white">{card.value}</p>
+                <p className="mt-2 truncate text-2xl font-semibold tracking-tight text-gray-900 sm:text-3xl dark:text-white">{card.value}</p>
               </div>
             </div>
           );
@@ -84,21 +84,21 @@ export default function DashboardPage() {
               }
             />
             {stats.recent_backups.length === 0 ? (
-              <AdminEmptyState icon={Archive} title="No backups yet" />
+              <AdminEmptyState icon={Archive} title="No backups yet" description="Create a project, then upload a file or push one with the API." />
             ) : (
               <ul className="divide-y divide-gray-100 dark:divide-gray-800">
                 {stats.recent_backups.slice(0, 5).map((backup) => (
-                  <li key={backup.id} className="flex items-center gap-3 py-3">
+                  <li key={backup.id} className="flex items-start gap-3 py-3">
                     <span className="admin-icon-well">
                       <Archive className="h-4 w-4" aria-hidden />
                     </span>
                     <div className="min-w-0 flex-1">
                       <p className="truncate text-sm font-medium text-gray-900 dark:text-white">{backup.name}</p>
-                      <p className="truncate text-xs text-gray-500">
+                      <p className="mt-0.5 text-xs text-gray-500">
                         {backup.project_name} · {backup.kind} · {formatBytes(backup.size_bytes)}
                       </p>
+                      <p className="mt-0.5 text-xs text-gray-500">{formatWhen(backup.created_at)}</p>
                     </div>
-                    <span className="shrink-0 text-xs text-gray-500">{formatWhen(backup.created_at)}</span>
                   </li>
                 ))}
               </ul>

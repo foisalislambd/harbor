@@ -96,7 +96,7 @@ export default function DestinationsPage() {
 
       {items && items.length === 0 ? (
         <div className="admin-card">
-          <AdminEmptyState icon={Cloud} title="No destinations yet" />
+          <AdminEmptyState icon={Cloud} title="No destinations yet" description="Add object storage or Telegram when you want a second copy. Backups stay on this machine either way." />
         </div>
       ) : (
         <div className="space-y-4">

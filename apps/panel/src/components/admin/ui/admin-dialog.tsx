@@ -143,7 +143,7 @@ export function AdminDialog({
           <button
             type="button"
             onClick={onClose}
-            className="-mr-1.5 flex h-9 w-9 shrink-0 items-center justify-center rounded-lg text-gray-500 hover:bg-gray-100 hover:text-gray-800 dark:hover:bg-white/10 dark:hover:text-gray-200"
+            className="-mr-1.5 flex h-11 w-11 shrink-0 items-center justify-center rounded-lg text-gray-500 hover:bg-gray-100 hover:text-gray-800 dark:hover:bg-white/10 dark:hover:text-gray-200"
             aria-label="Close"
           >
             <X className="h-5 w-5" aria-hidden />

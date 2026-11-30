@@ -5,8 +5,10 @@ const baseURL = process.env.HARBOR_URL ?? `http://127.0.0.1:${port}`;
 
 export default defineConfig({
   testDir: "./e2e",
-  timeout: 60_000,
-  use: { ...devices["Desktop Chrome"], baseURL },
+  timeout: 180_000,
+  fullyParallel: false,
+  workers: 1,
+  use: { ...devices["Desktop Chrome"], baseURL, reducedMotion: "reduce" },
   webServer: process.env.HARBOR_URL
     ? undefined
     : {

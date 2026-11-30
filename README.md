@@ -309,7 +309,7 @@ The panel smoke test builds the UI, serves it from `harbor serve`, and signs in 
 cd apps/panel && npx playwright install chromium && npm run test:e2e
 ```
 
-CI on pull requests runs `gofmt`, `go vet`, `go test -race ./...`, the panel typecheck, Vitest, and a Playwright smoke test. A push to `main` that raises `VERSION.md` above every existing GitHub release builds binaries, publishes the container images, and opens a GitHub release. Docker Hub login uses the `DOCKERHUB_TOKEN` repository secret.
+CI on pull requests runs `gofmt`, `go vet`, `go test -race ./...`, the panel typecheck, Vitest, and Playwright. The browser suite checks the setup flow and that every main page fits at 360, 390, 768, 1024, 1280, and 1440 pixels without horizontal overflow. A push to `main` that raises `VERSION.md` above every existing GitHub release builds binaries, publishes the container images, and opens a GitHub release. Docker Hub login uses the `DOCKERHUB_TOKEN` repository secret.
 
 ## Contributing
 

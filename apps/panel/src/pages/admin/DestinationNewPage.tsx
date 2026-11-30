@@ -172,7 +172,7 @@ export default function DestinationNewPage() {
         {groups.map((group) => (
           <section key={group.group} className="space-y-2">
             <h2 className="text-sm font-medium text-gray-500">{group.group}</h2>
-            <div className="grid grid-cols-2 gap-2 sm:grid-cols-3 xl:grid-cols-4">
+            <div className="grid grid-cols-1 gap-2 min-[420px]:grid-cols-2 sm:grid-cols-3 xl:grid-cols-4">
               {group.items.map((item) => (
                 <Link key={item.id} to={`/destinations/new/${item.id}`} className="flex items-center gap-2 rounded-xl border border-gray-200 bg-white px-3 py-3 text-left hover:border-brand-300 hover:bg-gray-50 dark:border-gray-700 dark:bg-gray-900 dark:hover:bg-white/5">
                   <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-lg bg-white">

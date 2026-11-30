@@ -13,6 +13,7 @@ dist-ssr
 playwright-report
 test-results
 blob-report
+e2e/shots
 *.local
 
 # Editor directories and files

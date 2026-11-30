@@ -37,7 +37,7 @@ export function AdminPagination({
   const end = Math.min(page * pageSize, total);
   const items = pageWindow(page, pageCountSafe);
   const button =
-    "inline-flex h-9 min-w-9 items-center justify-center rounded-lg px-2.5 text-sm font-medium transition-colors disabled:cursor-not-allowed disabled:opacity-40";
+    "inline-flex h-11 min-w-11 items-center justify-center rounded-lg px-2.5 text-sm font-medium transition-colors disabled:cursor-not-allowed disabled:opacity-40 sm:h-9 sm:min-w-9";
   const idle =
     "border border-gray-200 bg-white text-gray-600 hover:bg-gray-50 dark:border-gray-700 dark:bg-transparent dark:text-gray-300 dark:hover:bg-white/5";
   const active = "bg-brand-500 text-white shadow-sm shadow-brand-500/20";

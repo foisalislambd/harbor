@@ -19,6 +19,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 - A project can select several destinations. Each backup is uploaded to all of them, and the run is success, partial, or failed from those results. The backup lists the status, size, and remote path of every destination.
 - Destination-only mode, per project and as the default for new projects. The archive is written to a temp file, uploaded, then removed. Download and retention use the destinations. A destination-only project must keep at least one destination.
+- Panel pages stack into cards below the tablet breakpoint, and Playwright checks 360, 390, 768, 1024, 1280, and 1440 pixel widths for overflow.
 - The panel follows the current ZenPanel shell: fixed sidebar with a matching content offset, brand-colored active item, skip link, focus rings, command search (Ctrl+K or `/`), toasts, confirm dialogs, kind filters, project sorting, bulk delete, and a failure count on the dashboard.
 - Vitest covers the command search and confirm dialog. Playwright signs in against a local Harbor and opens the dashboard. `go test -race` runs in CI.
 - Harbor's logo is the sidebar, sign-in, and setup mark, the browser icon, and the README header. The original file is in `docs/brand`, with a trimmed transparent version for dark backgrounds.

@@ -67,7 +67,7 @@ export default function ActivityPage() {
         title="Activity"
       />
       <form
-        className="flex gap-2"
+        className="flex flex-col gap-2 sm:flex-row"
         onSubmit={(e) => {
           e.preventDefault();
           setPage(1);
@@ -78,15 +78,37 @@ export default function ActivityPage() {
           <span className="sr-only">Search activity</span>
           <input className={fieldClass} value={query} onChange={(e) => setQuery(e.target.value)} placeholder="Search action, actor, or detail" />
         </label>
-        <button type="submit" className="admin-btn admin-btn-secondary">Search</button>
+        <button type="submit" className="admin-btn admin-btn-secondary w-full sm:w-auto">Search</button>
       </form>
       {items.length === 0 ? (
         <div className="admin-card">
-          <AdminEmptyState icon={Activity} title="No activity yet" />
+          <AdminEmptyState icon={Activity} title="No activity yet" description="Sign-ins, new projects, and stored backups show up here." />
         </div>
       ) : (
-        <div className="admin-card overflow-x-auto">
-          <table className="admin-table w-full min-w-[720px] text-left text-sm">
+        <div className="admin-card min-w-0 overflow-hidden">
+          <ul className="divide-y divide-gray-100 md:hidden dark:divide-gray-800">
+            {items.map((event) => {
+              const action = actionOf(event.action);
+              const Icon = action.icon;
+              return (
+                <li key={event.id} className="space-y-1.5 px-4 py-4">
+                  <div className="flex items-start justify-between gap-3">
+                    <span className="inline-flex min-w-0 items-center gap-2 font-medium text-gray-900 dark:text-white">
+                      <span className="admin-icon-well h-8 w-8 shrink-0 rounded-md">
+                        <Icon className="h-3.5 w-3.5" aria-hidden />
+                      </span>
+                      <span className="truncate">{action.label}</span>
+                    </span>
+                    <span className="shrink-0 text-xs text-gray-500">{formatWhen(event.created_at)}</span>
+                  </div>
+                  <p className="admin-break text-sm text-gray-700 dark:text-gray-200">{actorLabel(event.actor)}</p>
+                  <p className="admin-break text-sm text-gray-500">{event.meta || event.target || "—"}</p>
+                </li>
+              );
+            })}
+          </ul>
+          <div className="hidden overflow-x-auto md:block">
+          <table className="admin-table w-full min-w-[640px] text-left text-sm">
             <thead>
               <tr>
                 <th className="px-4 py-2.5 font-medium">When</th>
@@ -123,6 +145,7 @@ export default function ActivityPage() {
               })}
             </tbody>
           </table>
+          </div>
           <AdminPagination
             page={page}
             pageCount={Math.max(1, Math.ceil(total / ADMIN_PAGE_SIZE))}
