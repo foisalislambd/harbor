@@ -1,7 +1,10 @@
 import { AdminPageHeader } from "@/components/admin/layout/admin-page-header";
 import { AdminEmptyState } from "@/components/admin/ui/admin-empty-state";
+import { AdminErrorState } from "@/components/admin/ui/admin-error-state";
 import { AdminLoading } from "@/components/admin/ui/admin-loading";
 import { AdminPagination } from "@/components/admin/ui/admin-pagination";
+import { useAdminToast } from "@/components/admin/ui/admin-toast-provider";
+import { useConfirm } from "@/hooks/use-confirm";
 import { dangerButtonClass, fieldClass, labelClass, primaryButtonClass, quietButtonClass } from "@/lib/fields";
 import { api, downloadBackup, formatBytes, formatWhen, type Backup, type Project } from "@/lib/harbor-api";
 import { ADMIN_PAGE_SIZE } from "@/lib/page-slice";
@@ -25,9 +28,12 @@ function runClass(status: string) {
 }
 
 export default function BackupsPage() {
+  const { toast } = useAdminToast();
+  const { confirm, dialog } = useConfirm();
   const [params, setParams] = useSearchParams();
   const q = params.get("q") ?? "";
   const projectId = params.get("project_id") ?? "";
+  const kindFilter = params.get("kind") ?? "";
   const page = Math.max(1, Number.parseInt(params.get("page") || "1", 10) || 1);
   const [draftQuery, setDraftQuery] = useState(q);
   const [seenQuery, setSeenQuery] = useState(q);
@@ -49,12 +55,14 @@ export default function BackupsPage() {
   const [fileKey, setFileKey] = useState(0);
   const [kind, setKind] = useState("archive");
   const [uploading, setUploading] = useState(false);
+  const [selected, setSelected] = useState<string[]>([]);
   const requestId = useRef(0);
 
   async function load(nextQ = q, nextProject = projectId, nextPage = page) {
     const query = new URLSearchParams();
     if (nextQ) query.set("q", nextQ);
     if (nextProject) query.set("project_id", nextProject);
+    if (kindFilter) query.set("kind", kindFilter);
     query.set("limit", String(pageSize));
     query.set("offset", String((nextPage - 1) * pageSize));
     const id = ++requestId.current;
@@ -74,6 +82,7 @@ export default function BackupsPage() {
     const query = new URLSearchParams();
     if (q) query.set("q", q);
     if (projectId) query.set("project_id", projectId);
+    if (kindFilter) query.set("kind", kindFilter);
     query.set("limit", String(pageSize));
     query.set("offset", String((page - 1) * pageSize));
     const id = ++requestId.current;
@@ -84,7 +93,7 @@ export default function BackupsPage() {
         setTotal(res.total);
       })
       .catch((err: unknown) => setError(err instanceof Error ? err.message : "Could not load backups"));
-  }, [q, projectId, page]);
+  }, [q, projectId, kindFilter, page]);
 
   async function upload(e: React.FormEvent) {
     e.preventDefault();
@@ -100,6 +109,7 @@ export default function BackupsPage() {
       await api(`/api/v1/projects/${uploadProject}/backups`, { method: "POST", body });
       setFile(null);
       setFileKey((value) => value + 1);
+      toast({ title: "Backup stored", description: file.name });
       await load();
     } catch (err) {
       setError(err instanceof Error ? err.message : "Upload failed");
@@ -113,7 +123,9 @@ export default function BackupsPage() {
       <AdminPageHeader
         title="Backups"
       />
-      {error && <p className="text-sm text-error-500">{error}</p>}
+      {dialog}
+      {error && !items && <AdminErrorState message={error} onRetry={() => { setError(null); void load(); }} />}
+      {error && items && <p className="text-sm text-error-500" role="alert">{error}</p>}
 
       <form onSubmit={upload} className="admin-card">
         <div className="admin-card-body flex flex-col gap-3 md:flex-row md:items-end">
@@ -143,6 +155,7 @@ export default function BackupsPage() {
                 key={fileKey}
                 className="absolute inset-0 cursor-pointer opacity-0"
                 type="file"
+                aria-label="Backup file"
                 onChange={(e) => setFile(e.target.files?.[0] ?? null)}
                 required
               />
@@ -196,7 +209,54 @@ export default function BackupsPage() {
             <option key={project.id} value={project.id}>{project.name}</option>
           ))}
         </select>
+        <select
+          className={`${fieldClass} sm:w-40 sm:shrink-0`}
+          value={kindFilter}
+          onChange={(e) => {
+            const next = new URLSearchParams(params);
+            if (e.target.value) next.set("kind", e.target.value);
+            else next.delete("kind");
+            next.delete("page");
+            setParams(next);
+          }}
+          aria-label="Filter by kind"
+        >
+          <option value="">All kinds</option>
+          <option value="archive">Archive</option>
+          <option value="database">Database</option>
+          <option value="files">Files</option>
+          <option value="other">Other</option>
+        </select>
       </div>
+      {selected.length > 0 && (
+        <div className="flex items-center justify-between gap-3 rounded-xl border border-gray-200 bg-white px-4 py-3 text-sm dark:border-gray-800 dark:bg-gray-900">
+          <p>{selected.length} selected</p>
+          <button
+            type="button"
+            className={dangerButtonClass}
+            onClick={() => {
+              const ids = selected;
+              confirm({
+                title: `Delete ${ids.length} backup${ids.length === 1 ? "" : "s"}?`,
+                description: "This removes the snapshots from Harbor. Remote copies are deleted when nothing else needs them.",
+                confirmLabel: "Delete",
+                onConfirm: () => {
+                  setError(null);
+                  void Promise.all(ids.map((id) => api(`/api/v1/backups/${id}`, { method: "DELETE" })))
+                    .then(() => {
+                      setSelected([]);
+                      toast({ title: "Backups deleted", description: `${ids.length} removed` });
+                      return load();
+                    })
+                    .catch((err: unknown) => setError(err instanceof Error ? err.message : "Could not delete backups"));
+                },
+              });
+            }}
+          >
+            Delete selected
+          </button>
+        </div>
+      )}
 
       {!items ? (
         <AdminLoading message="Loading backups…" />
@@ -209,6 +269,9 @@ export default function BackupsPage() {
           <table className="admin-table w-full min-w-[720px] text-left text-sm">
             <thead>
               <tr>
+                <th className="w-10 px-4 py-3">
+                  <span className="sr-only">Select</span>
+                </th>
                 <th className="px-4 py-3 font-medium">Name</th>
                 <th className="px-4 py-3 font-medium">Project</th>
                 <th className="px-4 py-3 font-medium">Kind</th>
@@ -221,6 +284,17 @@ export default function BackupsPage() {
             <tbody className="divide-y divide-gray-100 dark:divide-gray-800">
               {items.map((backup) => (
                 <tr key={backup.id}>
+                  <td className="w-10 px-4 py-3">
+                    <input
+                      type="checkbox"
+                      className="h-4 w-4 accent-brand-500"
+                      checked={selected.includes(backup.id)}
+                      aria-label={`Select ${backup.name}`}
+                      onChange={(e) => {
+                        setSelected((current) => e.target.checked ? [...current, backup.id] : current.filter((id) => id !== backup.id));
+                      }}
+                    />
+                  </td>
                   <td className="px-4 py-3">
                     <p className="font-medium text-gray-900 dark:text-white">{backup.name}</p>
                     <p className="text-xs text-gray-500">{backup.checksum_sha256.slice(0, 12)}…</p>
@@ -263,7 +337,10 @@ export default function BackupsPage() {
                         onClick={() => {
                           setError(null);
                           void api(`/api/v1/backups/${backup.id}/replicate`, { method: "POST" })
-                            .then(() => load())
+                            .then(() => {
+                              toast({ title: "Copy started", description: backup.name });
+                              return load();
+                            })
                             .catch((err: unknown) => setError(err instanceof Error ? err.message : "Could not copy backup"));
                         }}
                       >
@@ -291,11 +368,20 @@ export default function BackupsPage() {
                         type="button"
                         className={dangerButtonClass}
                         onClick={() => {
-                          if (!confirm(`Delete ${backup.name}?`)) return;
-                          setError(null);
-                          void api(`/api/v1/backups/${backup.id}`, { method: "DELETE" })
-                            .then(() => load())
-                            .catch((err: unknown) => setError(err instanceof Error ? err.message : "Could not delete backup"));
+                          confirm({
+                            title: `Delete ${backup.name}?`,
+                            description: "The snapshot is removed from this Harbor. A destination copy is deleted when no other backup still needs that file.",
+                            confirmLabel: "Delete",
+                            onConfirm: () => {
+                              setError(null);
+                              void api(`/api/v1/backups/${backup.id}`, { method: "DELETE" })
+                                .then(() => {
+                                  toast({ title: "Backup deleted", description: backup.name });
+                                  return load();
+                                })
+                                .catch((err: unknown) => setError(err instanceof Error ? err.message : "Could not delete backup"));
+                            },
+                          });
                         }}
                       >
                         <Trash2 className="h-4 w-4" aria-hidden />

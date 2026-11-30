@@ -1,4 +1,6 @@
 import { CopyAgentButton } from "@/components/admin/ui/copy-agent-button";
+import { useAdminToast } from "@/components/admin/ui/admin-toast-provider";
+import { useConfirm } from "@/hooks/use-confirm";
 import { AdminPageHeader, AdminSectionTitle } from "@/components/admin/layout/admin-page-header";
 import { ProviderLogo } from "@/components/provider-logo";
 import { AdminLoading } from "@/components/admin/ui/admin-loading";
@@ -40,6 +42,8 @@ function runClass(status: string) {
 }
 
 export default function ProjectDetailPage() {
+  const { toast } = useAdminToast();
+  const { confirm, dialog } = useConfirm();
   const { projectId = "" } = useParams();
   const navigate = useNavigate();
   const origin = useExampleOrigin();
@@ -152,6 +156,7 @@ export default function ProjectDetailPage() {
       });
       setFreshToken(key.token ?? null);
       setKeyName("");
+      toast({ title: "API key created", description: "Copy it now. Harbor will not show it again." });
       await load();
     } catch (err) {
       setError(err instanceof Error ? err.message : "Could not create key");
@@ -163,6 +168,7 @@ export default function ProjectDetailPage() {
 
   return (
     <div className="admin-content space-y-6">
+      {dialog}
       <AdminPageHeader
         title={project.name}
         actions={
@@ -170,10 +176,16 @@ export default function ProjectDetailPage() {
             type="button"
             className={solidDangerButtonClass}
             onClick={() => {
-              if (!confirm(`Delete ${project.name} and every backup in it?`)) return;
-              void api(`/api/v1/projects/${project.id}`, { method: "DELETE" })
-                .then(() => navigate("/projects"))
-                .catch((err: unknown) => setError(err instanceof Error ? err.message : "Could not delete project"));
+              confirm({
+                title: `Delete ${project.name}?`,
+                description: "Every backup in this project is deleted. Remote copies are removed when nothing else needs them.",
+                confirmLabel: "Delete project",
+                onConfirm: () => {
+                  void api(`/api/v1/projects/${project.id}`, { method: "DELETE" })
+                    .then(() => navigate("/projects"))
+                    .catch((err: unknown) => setError(err instanceof Error ? err.message : "Could not delete project"));
+                },
+              });
             }}
           >
             <Trash2 className="h-4 w-4" aria-hidden />

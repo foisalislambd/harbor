@@ -1,4 +1,6 @@
 import { useAdminAuth } from "@/components/admin/auth/admin-auth-provider";
+import { useAdminToast } from "@/components/admin/ui/admin-toast-provider";
+import { useConfirm } from "@/hooks/use-confirm";
 import { AdminPageHeader } from "@/components/admin/layout/admin-page-header";
 import { AdminEmptyState } from "@/components/admin/ui/admin-empty-state";
 import { AdminLoading } from "@/components/admin/ui/admin-loading";
@@ -33,6 +35,8 @@ function detail(destination: Destination) {
 }
 
 export default function DestinationsPage() {
+  const { toast } = useAdminToast();
+  const { confirm, dialog } = useConfirm();
   const { admin } = useAdminAuth();
   const isOwner = admin?.role === "owner";
   const location = useLocation();
@@ -85,6 +89,7 @@ export default function DestinationsPage() {
           </Link>
         ) : undefined}
       />
+      {dialog}
       {error && <p className="text-sm text-error-500" role="alert">{error}</p>}
       {message && <p className="text-sm text-success-600" role="status">{message}</p>}
       {!isOwner && <p className="text-sm text-gray-500">Only the owner can add or change destinations.</p>}
@@ -131,6 +136,7 @@ export default function DestinationsPage() {
                         void api(`/api/v1/destinations/${destination.id}/test`, { method: "POST" })
                           .then(() => {
                             setChecks((current) => ({ ...current, [destination.id]: { ok: true, message: "Connected" } }));
+                            toast({ title: "Destination connected", description: destination.name });
                             setMessage(`${destination.name} is connected.`);
                           })
                           .catch((err: unknown) => {
@@ -147,26 +153,41 @@ export default function DestinationsPage() {
                       )}
                       <Link to={`/destinations/${destination.id}/edit`} className={quietButtonClass}>Edit</Link>
                       <button type="button" className={dangerButtonClass} onClick={() => {
-                        const note = destination.provider === "telegram"
-                          ? `Remove ${destination.name}? Backups stay on this machine. Messages already in the chat stay there.`
-                          : `Remove ${destination.name}? Backups stay on this machine. Files already in the bucket stay there.`;
-                        if (!confirm(note)) return;
-                        setError(null);
-                        void api(`/api/v1/destinations/${destination.id}`, { method: "DELETE" })
-                          .then(load)
-                          .catch((err: unknown) => setError(err instanceof Error ? err.message : "Could not remove destination"));
+                        confirm({
+                          title: `Remove ${destination.name}?`,
+                          description: destination.provider === "telegram"
+                            ? "Harbor deletes messages it can still remove, then drops this destination. Backups stay on this machine. If Telegram cannot delete a message, the destination stays so you can try again."
+                            : "Harbor deletes remote copies that no other destination still needs, then drops this destination. Backups stay on this machine. If a copy cannot be deleted, the destination stays so you can try again.",
+                          confirmLabel: "Remove",
+                          onConfirm: () => {
+                            setError(null);
+                            void api(`/api/v1/destinations/${destination.id}`, { method: "DELETE" })
+                              .then(() => {
+                                toast({ title: "Destination removed", description: destination.name });
+                                return load();
+                              })
+                              .catch((err: unknown) => setError(err instanceof Error ? err.message : "Could not remove destination"));
+                          },
+                        });
                       }}>
                         Delete
                       </button>
                       {destination.provider === "telegram" && destination.signed_in && (
                         <button type="button" className={quietButtonClass} onClick={() => {
-                          if (!confirm(`Log out of Telegram for ${destination.name}?`)) return;
-                          void api(`/api/v1/destinations/${destination.id}/telegram/logout`, { method: "POST" })
-                            .then(() => {
-                              setMessage(`${destination.name} logged out.`);
-                              return load();
-                            })
-                            .catch((err: unknown) => setError(err instanceof Error ? err.message : "Could not log out"));
+                          confirm({
+                            title: `Log out of Telegram for ${destination.name}?`,
+                            description: "Harbor forgets the saved session. You can sign in again later.",
+                            confirmLabel: "Log out",
+                            onConfirm: () => {
+                              void api(`/api/v1/destinations/${destination.id}/telegram/logout`, { method: "POST" })
+                                .then(() => {
+                                  toast({ title: "Logged out", description: destination.name });
+                                  setMessage(`${destination.name} logged out.`);
+                                  return load();
+                                })
+                                .catch((err: unknown) => setError(err instanceof Error ? err.message : "Could not log out"));
+                            },
+                          });
                         }}>
                           Log out
                         </button>

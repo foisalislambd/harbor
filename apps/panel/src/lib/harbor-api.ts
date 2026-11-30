@@ -161,6 +161,7 @@ export type Stats = {
   storage_bytes: number;
   backups_last_24h: number;
   overdue_schedules: number;
+  failed_copies: number;
   recent_backups: Backup[];
   recent_activity: AuditEvent[];
 };
@@ -255,7 +256,10 @@ export function formatWhen(value?: string | null): string {
 }
 
 export async function downloadBackup(id: string, filename: string) {
-  const res = await fetch(`/api/v1/backups/${id}/download`, { credentials: "include" });
+  const res = await fetch(`/api/v1/backups/${id}/download`, {
+    credentials: "include",
+    headers: { "X-Harbor-Request": "1" },
+  });
   if (!res.ok) {
     const data = (await res.json().catch(() => ({}))) as { error?: string };
     throw new ApiError(res.status, data.error || "Download failed");

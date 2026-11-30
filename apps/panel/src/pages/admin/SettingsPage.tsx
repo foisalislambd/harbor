@@ -1,5 +1,7 @@
 import { AdminPageHeader, AdminSectionTitle } from "@/components/admin/layout/admin-page-header";
+import { useAdminToast } from "@/components/admin/ui/admin-toast-provider";
 import { AdminLoading } from "@/components/admin/ui/admin-loading";
+import { useConfirm } from "@/hooks/use-confirm";
 import { AdminPagination } from "@/components/admin/ui/admin-pagination";
 import { useAdminAuth } from "@/components/admin/auth/admin-auth-provider";
 import { dangerButtonClass, fieldClass, labelClass, primaryButtonClass } from "@/lib/fields";
@@ -9,6 +11,8 @@ import { KeyRound, Server, Users } from "lucide-react";
 import { useEffect, useState } from "react";
 
 export default function SettingsPage() {
+  const { toast } = useAdminToast();
+  const { confirm, dialog } = useConfirm();
   const { admin } = useAdminAuth();
   const isOwner = admin?.role === "owner";
   const [settings, setSettings] = useState<Settings | null>(null);
@@ -54,6 +58,7 @@ export default function SettingsPage() {
 
   return (
     <div className="admin-content space-y-6">
+      {dialog}
       <AdminPageHeader
         title="Settings"
       />
@@ -120,6 +125,7 @@ export default function SettingsPage() {
               setCurrentPassword("");
               setNextPassword("");
               setMessage("Password updated");
+              toast({ title: "Password updated" });
             })
             .catch((err: unknown) => setError(err instanceof Error ? err.message : "Could not update password"));
         }}
@@ -127,8 +133,14 @@ export default function SettingsPage() {
         <div className="admin-card-body space-y-4">
           <AdminSectionTitle icon={KeyRound} title="Your password" description="Use at least 8 characters." />
           <div className="grid max-w-xl gap-3 md:grid-cols-2">
-            <input className={fieldClass} type="password" placeholder="Current password" value={currentPassword} onChange={(e) => setCurrentPassword(e.target.value)} required />
-            <input className={fieldClass} type="password" placeholder="New password" minLength={8} value={nextPassword} onChange={(e) => setNextPassword(e.target.value)} required />
+            <label className="block">
+              <span className={labelClass}>Current password</span>
+              <input className={fieldClass} type="password" autoComplete="current-password" value={currentPassword} onChange={(e) => setCurrentPassword(e.target.value)} required />
+            </label>
+            <label className="block">
+              <span className={labelClass}>New password</span>
+              <input className={fieldClass} type="password" autoComplete="new-password" minLength={8} value={nextPassword} onChange={(e) => setNextPassword(e.target.value)} required />
+            </label>
           </div>
           <button className={primaryButtonClass} type="submit">Update password</button>
         </div>
@@ -154,9 +166,18 @@ export default function SettingsPage() {
               }).catch((err: unknown) => setError(err instanceof Error ? err.message : "Could not add user"));
             }}
           >
-            <input className={fieldClass} placeholder="Name" value={name} onChange={(e) => setName(e.target.value)} required />
-            <input className={fieldClass} type="email" placeholder="Email" value={email} onChange={(e) => setEmail(e.target.value)} required />
-            <input className={fieldClass} type="password" placeholder="Password" minLength={8} value={password} onChange={(e) => setPassword(e.target.value)} required />
+            <label className="block">
+              <span className={labelClass}>Name</span>
+              <input className={fieldClass} value={name} onChange={(e) => setName(e.target.value)} required />
+            </label>
+            <label className="block">
+              <span className={labelClass}>Email</span>
+              <input className={fieldClass} type="email" autoComplete="off" value={email} onChange={(e) => setEmail(e.target.value)} required />
+            </label>
+            <label className="block">
+              <span className={labelClass}>Password</span>
+              <input className={fieldClass} type="password" autoComplete="new-password" minLength={8} value={password} onChange={(e) => setPassword(e.target.value)} required />
+            </label>
             <button className={primaryButtonClass} type="submit">Add user</button>
           </form>
           )}
@@ -172,10 +193,20 @@ export default function SettingsPage() {
                     type="button"
                     className={dangerButtonClass}
                     onClick={() => {
-                      setError(null);
-                      void api(`/api/v1/users/${user.id}`, { method: "DELETE" })
-                        .then(load)
-                        .catch((err: unknown) => setError(err instanceof Error ? err.message : "Could not remove user"));
+                      confirm({
+                        title: `Remove ${user.name}?`,
+                        description: `${user.email} will no longer be able to sign in.`,
+                        confirmLabel: "Remove",
+                        onConfirm: () => {
+                          setError(null);
+                          void api(`/api/v1/users/${user.id}`, { method: "DELETE" })
+                            .then(() => {
+                              toast({ title: "User removed", description: user.email });
+                              return load();
+                            })
+                            .catch((err: unknown) => setError(err instanceof Error ? err.message : "Could not remove user"));
+                        },
+                      });
                     }}
                   >
                     Remove

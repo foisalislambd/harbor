@@ -8,3 +8,10 @@ npm run dev
 ```
 
 Open http://127.0.0.1:5173. An empty data directory shows the owner setup form. See the repository README for the server, configuration, and screenshots.
+
+```bash
+npm test
+npx playwright install chromium && npm run test:e2e
+```
+
+`npm test` runs Vitest. `npm run test:e2e` builds the panel and drives a local `harbor serve` unless `HARBOR_URL` is already set.

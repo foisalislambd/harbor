@@ -25,6 +25,7 @@ The panel is at `/`. The API is at `/api/v1`. Run it on a PC, a VPS, or in Docke
 - Destination-only backups. Turn this on for a project, or as the default for new projects in Settings. Harbor writes the upload to a temp file, sends it to every selected destination, then deletes the temp file. A destination-only project must have at least one destination. Download reads the archive back from a destination that succeeded. Retention deletes those remote objects. The project quota counts local bytes only.
 - A Telegram destination. Create an application at my.telegram.org, sign in as your account, and Harbor uploads each backup as a document. The api hash and MTProto session are encrypted at rest and are not shown again.
 - An audit log, extra panel users, and a background retention pass every 15 minutes.
+- A panel aligned with the ZenPanel admin shell: Harbor logo, command search (Ctrl+K or `/`), light and dark mode, and confirmations before deletes.
 
 ## Screens
 
@@ -240,7 +241,7 @@ curl -X POST https://your-harbor.example/api/v1/push \
 
 3. List this project's backups.
 GET https://your-harbor.example/api/v1/backups
-Optional query: q, limit (default 50, max 200), offset.
+Optional query: q, kind (archive, database, files, or other), limit (default 50, max 200), offset.
 200 JSON: {"items":[...],"total":number}
 
 4. Read one backup.
@@ -248,7 +249,7 @@ GET https://your-harbor.example/api/v1/backups/{id}
 
 5. Download the file.
 GET https://your-harbor.example/api/v1/backups/{id}/download
-The body is the file. Content-Disposition carries the filename. The X-Checksum-Sha256 header is the sha256 hex. Compare it with checksum_sha256 before trusting the file. A destination-only backup is read from a destination that stored it.
+The body is the file. Content-Disposition carries the filename. The X-Checksum-Sha256 header is the sha256 hex. Compare it with checksum_sha256 before trusting the file. A destination-only backup is read from a destination that stored it. A browser session must also send `X-Harbor-Request: 1`. A project API key does not.
 
 6. Delete a backup only when I ask.
 DELETE https://your-harbor.example/api/v1/backups/{id}
@@ -298,11 +299,17 @@ See [SECURITY.md](SECURITY.md) for how to report a vulnerability.
 ## Development
 
 ```bash
-cd apps/server && go test ./...
-cd apps/panel && npm ci && npx tsc -b --pretty false && npm run lint
+cd apps/server && go test -race ./...
+cd apps/panel && npm ci && npx tsc -b --pretty false && npm run lint && npm test
 ```
 
-CI on pull requests runs `gofmt`, `go vet`, `go test ./...`, the panel typecheck, and ESLint. A push to `main` that raises `VERSION.md` above every existing GitHub release builds binaries, publishes the container images, and opens a GitHub release. Docker Hub login uses the `DOCKERHUB_TOKEN` repository secret.
+The panel smoke test builds the UI, serves it from `harbor serve`, and signs in once:
+
+```bash
+cd apps/panel && npx playwright install chromium && npm run test:e2e
+```
+
+CI on pull requests runs `gofmt`, `go vet`, `go test -race ./...`, the panel typecheck, Vitest, and a Playwright smoke test. A push to `main` that raises `VERSION.md` above every existing GitHub release builds binaries, publishes the container images, and opens a GitHub release. Docker Hub login uses the `DOCKERHUB_TOKEN` repository secret.
 
 ## Contributing
 

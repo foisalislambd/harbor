@@ -2,6 +2,8 @@ import { AdminPageHeader } from "@/components/admin/layout/admin-page-header";
 import { AdminEmptyState } from "@/components/admin/ui/admin-empty-state";
 import { AdminLoading } from "@/components/admin/ui/admin-loading";
 import { AdminPagination } from "@/components/admin/ui/admin-pagination";
+import { AdminErrorState } from "@/components/admin/ui/admin-error-state";
+import { fieldClass } from "@/lib/fields";
 import { api, formatWhen, type AuditEvent } from "@/lib/harbor-api";
 import { ADMIN_PAGE_SIZE } from "@/lib/page-slice";
 import { Activity, Archive, FolderPlus, KeyRound, Server, UserRound, type LucideIcon } from "lucide-react";
@@ -32,10 +34,15 @@ export default function ActivityPage() {
   const [total, setTotal] = useState(0);
   const [page, setPage] = useState(1);
   const [error, setError] = useState<string | null>(null);
+  const [query, setQuery] = useState("");
+  const [applied, setApplied] = useState("");
+  const [attempt, setAttempt] = useState(0);
 
   useEffect(() => {
     let cancelled = false;
-    api<{ items: AuditEvent[]; total: number }>(`/api/v1/audit?limit=${ADMIN_PAGE_SIZE}&offset=${(page - 1) * ADMIN_PAGE_SIZE}`)
+    const params = new URLSearchParams({ limit: String(ADMIN_PAGE_SIZE), offset: String((page - 1) * ADMIN_PAGE_SIZE) });
+    if (applied) params.set("q", applied);
+    api<{ items: AuditEvent[]; total: number }>(`/api/v1/audit?${params.toString()}`)
       .then((res) => {
         if (cancelled) return;
         setItems(res.items);
@@ -47,9 +54,11 @@ export default function ActivityPage() {
     return () => {
       cancelled = true;
     };
-  }, [page]);
+  }, [page, applied, attempt]);
 
-  if (error) return <p className="text-sm text-error-500">{error}</p>;
+  if (error && !items) {
+    return <AdminErrorState message={error} onRetry={() => { setError(null); setAttempt((n) => n + 1); }} />;
+  }
   if (!items) return <AdminLoading message="Loading activity…" />;
 
   return (
@@ -57,6 +66,20 @@ export default function ActivityPage() {
       <AdminPageHeader
         title="Activity"
       />
+      <form
+        className="flex gap-2"
+        onSubmit={(e) => {
+          e.preventDefault();
+          setPage(1);
+          setApplied(query.trim());
+        }}
+      >
+        <label className="block min-w-0 flex-1">
+          <span className="sr-only">Search activity</span>
+          <input className={fieldClass} value={query} onChange={(e) => setQuery(e.target.value)} placeholder="Search action, actor, or detail" />
+        </label>
+        <button type="submit" className="admin-btn admin-btn-secondary">Search</button>
+      </form>
       {items.length === 0 ? (
         <div className="admin-card">
           <AdminEmptyState icon={Activity} title="No activity yet" />

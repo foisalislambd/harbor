@@ -31,8 +31,13 @@ func (l *attemptLimiter) blocked(key string, now time.Time) bool {
 	}
 	l.mu.Lock()
 	defer l.mu.Unlock()
+	l.sweepLocked(now)
 	state, ok := l.failures[key]
-	if !ok || now.Sub(state.start) > l.window {
+	if !ok {
+		// The map is full of live lockouts. Fail closed instead of forgetting one.
+		return len(l.failures) >= 4096
+	}
+	if now.Sub(state.start) > l.window {
 		return false
 	}
 	return state.count >= l.max
@@ -44,26 +49,28 @@ func (l *attemptLimiter) recordFailure(key string, now time.Time) {
 	}
 	l.mu.Lock()
 	defer l.mu.Unlock()
-	if len(l.failures) >= 4096 {
-		for existing, state := range l.failures {
-			if now.Sub(state.start) > l.window {
-				delete(l.failures, existing)
-			}
-		}
-	}
-	if len(l.failures) >= 4096 {
-		for existing := range l.failures {
-			delete(l.failures, existing)
-			break
-		}
-	}
+	l.sweepLocked(now)
 	state, ok := l.failures[key]
+	if !ok && len(l.failures) >= 4096 {
+		return
+	}
 	if !ok || now.Sub(state.start) > l.window {
 		l.failures[key] = attemptState{count: 1, start: now}
 		return
 	}
 	state.count++
 	l.failures[key] = state
+}
+
+func (l *attemptLimiter) sweepLocked(now time.Time) {
+	if len(l.failures) < 4096 {
+		return
+	}
+	for existing, state := range l.failures {
+		if now.Sub(state.start) > l.window {
+			delete(l.failures, existing)
+		}
+	}
 }
 
 func (l *attemptLimiter) reset(key string) {

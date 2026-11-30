@@ -8,13 +8,21 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ### Security
 
-- The Telegram client pulls in `github.com/andybalholm/brotli` 1.2.7 and `github.com/klauspost/compress` 1.20.2, which include the fixes for GO-2026-6888 and GO-2026-6865.
+- Project quotas are checked inside an immediate SQLite transaction, so two uploads cannot both pass a quota that only one of them fits.
+- Login lockouts are no longer dropped when the failure map is full. New keys fail closed until a slot frees.
+- Deleting a destination queues remote copies that no other destination still needs, tries to delete them, and keeps the destination if a delete fails.
+- Only the owner can point a project at a destination.
+- Copying one backup requires `backup:write`. A read-only key can no longer start an upload.
+- A session cookie cannot download a backup unless the request sends `X-Harbor-Request: 1`.
 
 ### Added
 
 - A project can select several destinations. Each backup is uploaded to all of them, and the run is success, partial, or failed from those results. The backup lists the status, size, and remote path of every destination.
 - Destination-only mode, per project and as the default for new projects. The archive is written to a temp file, uploaded, then removed. Download and retention use the destinations. A destination-only project must keep at least one destination.
+- The panel follows the current ZenPanel shell: fixed sidebar with a matching content offset, brand-colored active item, skip link, focus rings, command search (Ctrl+K or `/`), toasts, confirm dialogs, kind filters, project sorting, bulk delete, and a failure count on the dashboard.
+- Vitest covers the command search and confirm dialog. Playwright signs in against a local Harbor and opens the dashboard. `go test -race` runs in CI.
 - Harbor's logo is the sidebar, sign-in, and setup mark, the browser icon, and the README header. The original file is in `docs/brand`, with a trimmed transparent version for dark backgrounds.
+- The Telegram client pulls in `github.com/andybalholm/brotli` 1.2.7 and `github.com/klauspost/compress` 1.20.2, which include the fixes for GO-2026-6888 and GO-2026-6865.
 - The README includes a prompt you can paste into any AI agent. The API guide stays the short curl and CLI page and adds Copy for AI agent, which copies that prompt with this install's address filled in. The prompt does not contain the API key. The same button is on a project page and names that project. The prompt tells the agent to add a backup command to the application open in the chat, keep the key in HARBOR_TOKEN, and document the command in that application's README.
 - Telegram destinations sign in as your account with an api_id and api_hash from my.telegram.org. The MTProto session is stored encrypted and is left out of API responses. A regular account uploads one document up to 2 GB, and a Premium account up to 4 GB. Larger backups are split. Retention deletes those messages.
 

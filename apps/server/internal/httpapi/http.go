@@ -605,7 +605,7 @@ func (a *API) deleteUser(w http.ResponseWriter, r *http.Request) {
 func (a *API) audit(w http.ResponseWriter, r *http.Request) {
 	limit, _ := strconv.Atoi(r.URL.Query().Get("limit"))
 	offset, _ := strconv.Atoi(r.URL.Query().Get("offset"))
-	items, total, err := a.store.ListAudit(r.Context(), limit, offset)
+	items, total, err := a.store.ListAudit(r.Context(), r.URL.Query().Get("q"), limit, offset)
 	if err != nil {
 		writeError(w, http.StatusInternalServerError, "could not load activity")
 		return
@@ -744,6 +744,10 @@ func (a *API) updateProject(w http.ResponseWriter, r *http.Request) {
 		ids, err := a.cleanDestinationIDs(r.Context(), body.DestinationIDs)
 		if err != nil {
 			writeDestinationError(w, err)
+			return
+		}
+		if !sameIDs(ids, current.DestinationIDs) && principalFrom(r).User.Role != "owner" {
+			writeError(w, http.StatusForbidden, "only the owner can change the destinations")
 			return
 		}
 		current.DestinationIDs = ids
@@ -986,8 +990,16 @@ func (a *API) deleteSchedule(w http.ResponseWriter, r *http.Request) {
 
 func (a *API) listBackups(w http.ResponseWriter, r *http.Request) {
 	p := principalFrom(r)
+	kind := strings.TrimSpace(r.URL.Query().Get("kind"))
+	switch kind {
+	case "", "archive", "database", "files", "other":
+	default:
+		writeError(w, http.StatusBadRequest, "kind must be archive, database, files, or other")
+		return
+	}
 	f := store.BackupFilter{
 		ProjectID: r.URL.Query().Get("project_id"),
+		Kind:      kind,
 		Query:     r.URL.Query().Get("q"),
 	}
 	f.Limit, _ = strconv.Atoi(r.URL.Query().Get("limit"))
@@ -1256,6 +1268,12 @@ func (a *API) getBackup(w http.ResponseWriter, r *http.Request) {
 }
 
 func (a *API) downloadBackup(w http.ResponseWriter, r *http.Request) {
+	// A top-level navigation sends the session cookie. Require the panel header
+	// so another site cannot start a download. API keys are not cookies.
+	if bearer(r) == "" && r.Header.Get("X-Harbor-Request") != "1" {
+		writeError(w, http.StatusForbidden, "missing X-Harbor-Request header")
+		return
+	}
 	b, ok := a.loadBackup(w, r, "backup:read")
 	if !ok {
 		return
@@ -1529,6 +1547,23 @@ func writeDestinationError(w http.ResponseWriter, err error) {
 		return
 	}
 	writeError(w, http.StatusInternalServerError, "could not load destination")
+}
+
+func sameIDs(left, right []string) bool {
+	if len(left) != len(right) {
+		return false
+	}
+	seen := map[string]int{}
+	for _, id := range left {
+		seen[id]++
+	}
+	for _, id := range right {
+		seen[id]--
+		if seen[id] < 0 {
+			return false
+		}
+	}
+	return true
 }
 
 func (a *API) cleanDestinationIDs(ctx context.Context, ids []string) ([]string, error) {

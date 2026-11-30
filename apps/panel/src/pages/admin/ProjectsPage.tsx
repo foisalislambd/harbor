@@ -4,12 +4,13 @@ import { AdminEmptyState } from "@/components/admin/ui/admin-empty-state";
 import { AdminLoading } from "@/components/admin/ui/admin-loading";
 import { AdminPagination } from "@/components/admin/ui/admin-pagination";
 import { fieldClass, labelClass, primaryButtonClass, quietButtonClass } from "@/lib/fields";
+import { useAdminToast } from "@/components/admin/ui/admin-toast-provider";
+import { ProviderLogo } from "@/components/provider-logo";
 import { api, formatBytes, type Destination, type DestinationList, type Project, type Settings } from "@/lib/harbor-api";
 import { CARD_PAGE_SIZE, slicePage } from "@/lib/page-slice";
 import { FolderKanban, X } from "lucide-react";
-import { useEffect, useState } from "react";
-import { Link } from "react-router-dom";
-import { ProviderLogo } from "@/components/provider-logo";
+import { useEffect, useMemo, useState } from "react";
+import { Link, useSearchParams } from "react-router-dom";
 
 function projectWhere(project: Project) {
   const names = (project.destinations ?? []).map((item) => item.name).join(", ");
@@ -26,8 +27,12 @@ const emptyForm = {
 };
 
 export default function ProjectsPage() {
+  const { toast } = useAdminToast();
+  const [params, setParams] = useSearchParams();
   const [projects, setProjects] = useState<Project[] | null>(null);
-  const [open, setOpen] = useState(false);
+  const [open, setOpen] = useState(params.get("new") === "1");
+  const [query, setQuery] = useState("");
+  const [sort, setSort] = useState<"name" | "backups" | "storage">("name");
   const [form, setForm] = useState(emptyForm);
   const [error, setError] = useState<string | null>(null);
   const [saving, setSaving] = useState(false);
@@ -92,6 +97,8 @@ export default function ProjectsPage() {
       setForm(emptyForm);
       setDestinationIDs([]);
       setPage(1);
+      if (params.get("new")) setParams({}, { replace: true });
+      toast({ title: "Project created", description: form.name });
       await load();
     } catch (err) {
       setError(err instanceof Error ? err.message : "Could not create project");
@@ -100,9 +107,23 @@ export default function ProjectsPage() {
     }
   }
 
+  const visible = useMemo(() => {
+    const q = query.trim().toLowerCase();
+    const rows = (projects ?? []).filter((project) => {
+      if (!q) return true;
+      return project.name.toLowerCase().includes(q) || project.description.toLowerCase().includes(q) || project.slug.toLowerCase().includes(q);
+    });
+    rows.sort((a, b) => {
+      if (sort === "backups") return b.backup_count - a.backup_count || a.name.localeCompare(b.name);
+      if (sort === "storage") return b.used_bytes - a.used_bytes || a.name.localeCompare(b.name);
+      return a.name.localeCompare(b.name);
+    });
+    return rows;
+  }, [projects, query, sort]);
+
   if (!projects && !error) return <AdminLoading message="Loading projects…" />;
 
-  const paged = slicePage(projects ?? [], page, CARD_PAGE_SIZE);
+  const paged = slicePage(visible, page, CARD_PAGE_SIZE);
 
   return (
     <div className="admin-content space-y-6">
@@ -110,7 +131,23 @@ export default function ProjectsPage() {
         title="Projects"
         actions={<AdminAddButton label="New project" onClick={() => void openCreate()} />}
       />
-      {error && <p className="text-sm text-error-500">{error}</p>}
+      {error && <p className="text-sm text-error-500" role="alert">{error}</p>}
+      {projects && projects.length > 0 && (
+        <div className="flex flex-col gap-3 sm:flex-row">
+          <label className="block min-w-0 flex-1">
+            <span className="sr-only">Filter projects</span>
+            <input className={fieldClass} value={query} onChange={(e) => { setQuery(e.target.value); setPage(1); }} placeholder="Filter by name" />
+          </label>
+          <label className="block sm:w-48">
+            <span className="sr-only">Sort projects</span>
+            <select className={fieldClass} value={sort} onChange={(e) => setSort(e.target.value as typeof sort)}>
+              <option value="name">Name</option>
+              <option value="backups">Most backups</option>
+              <option value="storage">Most storage</option>
+            </select>
+          </label>
+        </div>
+      )}
       {projects && projects.length === 0 ? (
         <div className="admin-card">
           <AdminEmptyState
@@ -121,6 +158,7 @@ export default function ProjectsPage() {
         </div>
       ) : (
         <div className="space-y-4">
+        {visible.length === 0 && <p className="text-sm text-gray-500">No projects match that filter.</p>}
         <div className="grid gap-3 md:grid-cols-2 xl:grid-cols-3">
           {paged.rows.map((project) => (
             <Link key={project.id} to={`/projects/${project.id}`} className="admin-card transition hover:border-brand-300 hover:shadow-sm">
@@ -154,7 +192,7 @@ export default function ProjectsPage() {
             <AdminPagination
               page={paged.page}
               pageCount={paged.pageCount}
-              total={projects?.length ?? 0}
+              total={visible.length}
               pageSize={CARD_PAGE_SIZE}
               onPageChange={setPage}
             />
@@ -166,12 +204,15 @@ export default function ProjectsPage() {
       {open && (
         <div className="fixed inset-0 z-50 flex items-end justify-center bg-gray-950/50 p-4 sm:items-center" onClick={() => setOpen(false)}>
           <form
+            role="dialog"
+            aria-modal="true"
+            aria-labelledby="new-project-title"
             onClick={(e) => e.stopPropagation()}
             onSubmit={createProject}
-            className="admin-dialog w-full max-w-md overflow-hidden rounded-xl border border-gray-200 shadow-xl dark:border-[#3a4860]"
+            className="admin-dialog w-full max-w-md overflow-hidden rounded-xl border border-gray-200 bg-white shadow-xl dark:border-[#3a4860] dark:bg-[#243044]"
           >
             <div className="flex items-center justify-between border-b border-gray-200 px-5 py-4 dark:border-[#3a4860]">
-              <h2 className="text-base font-semibold text-gray-900 dark:text-white">New project</h2>
+              <h2 id="new-project-title" className="text-base font-semibold text-gray-900 dark:text-white">New project</h2>
               <button type="button" onClick={() => setOpen(false)} className="flex h-8 w-8 items-center justify-center rounded-lg text-gray-500 hover:bg-gray-100 dark:hover:bg-white/10" aria-label="Close">
                 <X className="h-4 w-4" />
               </button>

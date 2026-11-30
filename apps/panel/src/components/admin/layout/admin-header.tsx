@@ -1,64 +1,86 @@
 import { BrandMark } from "@/components/brand-mark";
-import { adminConfig } from "@/config/admin.config";
+import { AdminCommandPalette } from "@/components/admin/layout/admin-command-palette";
 import { AdminUserMenu } from "@/components/admin/layout/admin-user-menu";
 import { AdminThemeToggle } from "@/components/admin/ui/admin-theme-toggle";
+import { adminConfig } from "@/config/admin.config";
 import { useAdminSidebar } from "@/context/admin-sidebar-context";
 import { Menu, Search, X } from "lucide-react";
-import { useState } from "react";
-import { Link, useNavigate } from "react-router-dom";
+import { useCallback, useEffect, useState } from "react";
+import { Link } from "react-router-dom";
+
+const isMac = typeof navigator !== "undefined" && /Mac|iPhone|iPad/.test(navigator.platform);
 
 export function AdminHeader() {
   const { isMobileOpen, isDesktop, toggleMobileSidebar } = useAdminSidebar();
-  const navigate = useNavigate();
-  const [query, setQuery] = useState("");
+  const [paletteOpen, setPaletteOpen] = useState(false);
+  const closePalette = useCallback(() => setPaletteOpen(false), []);
+
+  useEffect(() => {
+    function onKeyDown(e: KeyboardEvent) {
+      const target = e.target as HTMLElement | null;
+      const typing = target && (target.tagName === "INPUT" || target.tagName === "TEXTAREA" || target.isContentEditable);
+      if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === "k") {
+        e.preventDefault();
+        setPaletteOpen((open) => !open);
+        return;
+      }
+      if (!typing && e.key === "/" && !e.metaKey && !e.ctrlKey && !e.altKey) {
+        e.preventDefault();
+        setPaletteOpen(true);
+      }
+    }
+    window.addEventListener("keydown", onKeyDown);
+    return () => window.removeEventListener("keydown", onKeyDown);
+  }, []);
 
   return (
-    <header className="admin-topbar sticky top-0 z-30 w-full bg-white dark:bg-[#111827]">
-      <div className="flex h-full items-center gap-3 px-4 sm:px-6">
+    <header className="admin-topbar sticky top-0 z-30 w-full bg-white dark:bg-gray-900">
+      <div className="flex h-full items-center gap-3 px-3 sm:gap-4 sm:px-4">
         <button
           type="button"
           onClick={toggleMobileSidebar}
-          className={`flex h-10 w-10 shrink-0 items-center justify-center rounded-lg border border-gray-200 text-gray-600 transition hover:bg-gray-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-500/30 dark:border-gray-800 dark:text-gray-400 dark:hover:bg-white/5 ${isDesktop ? "lg:hidden" : ""}`}
+          className={`flex h-9 w-9 shrink-0 items-center justify-center rounded-lg border border-gray-200 text-gray-600 transition hover:bg-gray-50 dark:border-gray-800 dark:text-gray-400 dark:hover:bg-white/5 ${isDesktop ? "lg:hidden" : ""}`}
           aria-label={!isDesktop && isMobileOpen ? "Close menu" : "Open menu"}
           aria-expanded={!isDesktop ? isMobileOpen : undefined}
         >
-          {!isDesktop && isMobileOpen ? <X className="h-5 w-5" /> : <Menu className="h-5 w-5" />}
+          {!isDesktop && isMobileOpen ? <X className="h-5 w-5" aria-hidden /> : <Menu className="h-5 w-5" aria-hidden />}
         </button>
 
-        <Link to="/" className="flex items-center gap-2 lg:hidden">
+        <Link to="/" className="flex min-w-0 items-center gap-2 lg:hidden">
           <BrandMark className="h-9 w-9" />
-          <span className="text-base font-semibold text-gray-900 dark:text-white">{adminConfig.brand.name}</span>
+          <span className="truncate text-base font-semibold text-gray-900 dark:text-white">{adminConfig.brand.name}</span>
         </Link>
 
-        <form
-          className="hidden min-w-0 flex-1 lg:block lg:max-w-lg"
-          onSubmit={(e) => {
-            e.preventDefault();
-            const q = query.trim();
-            navigate(q ? `/backups?q=${encodeURIComponent(q)}` : "/backups");
-          }}
-        >
-          <label className="relative block">
-            <Search className="pointer-events-none absolute top-1/2 left-3.5 h-4 w-4 -translate-y-1/2 text-gray-400" />
-            <input
-              type="search"
-              value={query}
-              onChange={(e) => setQuery(e.target.value)}
-              placeholder="Search backups"
-              className="admin-field h-10 w-full rounded-lg border border-gray-200 bg-gray-50 pr-16 pl-10 text-sm text-gray-800 outline-none placeholder:text-gray-400 focus:border-brand-300 focus:ring-2 focus:ring-brand-500/20"
-              aria-label="Search backups"
-            />
-            <kbd className="pointer-events-none absolute top-1/2 right-2 hidden -translate-y-1/2 rounded-md border border-gray-200 bg-white px-1.5 py-0.5 text-[10px] font-medium text-gray-400 sm:inline dark:border-gray-700 dark:bg-gray-900">
-              Enter
+        <div className="hidden flex-1 lg:block lg:max-w-lg">
+          <button
+            type="button"
+            onClick={() => setPaletteOpen(true)}
+            className="flex h-9 w-full items-center gap-2 rounded-lg border border-gray-200 bg-gray-50 pr-2 pl-3 text-sm text-gray-500 transition hover:border-gray-300 hover:bg-white dark:border-gray-800 dark:bg-white/5 dark:text-gray-400 dark:hover:border-gray-700"
+            aria-label="Search pages and actions"
+            aria-keyshortcuts="Control+K Meta+K"
+          >
+            <Search className="h-4 w-4 shrink-0 text-gray-400" aria-hidden />
+            <span className="flex-1 text-left">Search pages and backups…</span>
+            <kbd className="rounded-md border border-gray-200 bg-white px-1.5 py-0.5 text-[11px] font-medium text-gray-500 dark:border-gray-700 dark:bg-gray-900">
+              {isMac ? "⌘" : "Ctrl"} K
             </kbd>
-          </label>
-        </form>
+          </button>
+        </div>
 
         <div className="ml-auto flex items-center gap-2 sm:gap-3">
+          <button
+            type="button"
+            onClick={() => setPaletteOpen(true)}
+            className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg border border-gray-200 text-gray-600 lg:hidden dark:border-gray-800 dark:text-gray-400"
+            aria-label="Search pages and actions"
+          >
+            <Search className="h-4 w-4" aria-hidden />
+          </button>
           <AdminThemeToggle />
           <AdminUserMenu />
         </div>
       </div>
+      <AdminCommandPalette open={paletteOpen} onClose={closePalette} />
     </header>
   );
 }

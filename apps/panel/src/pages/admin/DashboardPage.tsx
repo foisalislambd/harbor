@@ -1,6 +1,7 @@
 import { DashboardWelcome } from "@/components/admin/dashboard/dashboard-welcome";
 import { AdminSectionTitle } from "@/components/admin/layout/admin-page-header";
 import { AdminEmptyState } from "@/components/admin/ui/admin-empty-state";
+import { AdminErrorState } from "@/components/admin/ui/admin-error-state";
 import { AdminLoading } from "@/components/admin/ui/admin-loading";
 import { formatBytes, formatWhen, api, type Stats } from "@/lib/harbor-api";
 import { Activity, Archive, ArrowRight, Clock, FolderKanban, HardDrive } from "lucide-react";
@@ -10,6 +11,7 @@ import { useEffect, useState } from "react";
 export default function DashboardPage() {
   const [stats, setStats] = useState<Stats | null>(null);
   const [error, setError] = useState<string | null>(null);
+  const [reloadKey, setReloadKey] = useState(0);
 
   useEffect(() => {
     let cancelled = false;
@@ -23,9 +25,9 @@ export default function DashboardPage() {
     return () => {
       cancelled = true;
     };
-  }, []);
+  }, [reloadKey]);
 
-  if (error) return <p className="text-sm text-error-500">{error}</p>;
+  if (error) return <AdminErrorState message={error} onRetry={() => { setError(null); setStats(null); setReloadKey((n) => n + 1); }} />;
   if (!stats) return <AdminLoading message="Loading vault…" />;
 
   const cards = [
@@ -58,8 +60,13 @@ export default function DashboardPage() {
       </div>
 
       {stats.overdue_schedules > 0 && (
-        <div className="rounded-xl border border-orange-200 bg-orange-50 px-4 py-3 text-sm text-orange-800 dark:border-orange-500/30 dark:bg-orange-500/10 dark:text-orange-200">
-          {stats.overdue_schedules} expected backup{stats.overdue_schedules === 1 ? " is" : "s are"} overdue.
+        <div className="rounded-xl border border-orange-200 bg-orange-50 px-4 py-3 text-sm text-orange-800 dark:border-orange-500/30 dark:bg-orange-500/10 dark:text-orange-200" role="status">
+          {stats.overdue_schedules} expected backup{stats.overdue_schedules === 1 ? " is" : "s are"} overdue. Open a project to check its schedule.
+        </div>
+      )}
+      {stats.failed_copies > 0 && (
+        <div className="rounded-xl border border-error-500/30 bg-error-50 px-4 py-3 text-sm text-error-500 dark:bg-error-500/10" role="alert">
+          {stats.failed_copies} destination {stats.failed_copies === 1 ? "copy" : "copies"} failed. Open Backups and use Copy again.
         </div>
       )}
 
