@@ -16,11 +16,10 @@ export function AdminLoading({
       aria-live="polite"
       aria-busy="true"
     >
-      <div className="flex flex-col items-center gap-3">
-        <div
-          className="h-10 w-10 animate-spin rounded-full border-2 border-brand-500 border-t-transparent"
-          aria-hidden
-        />
+      <div className="flex w-full max-w-3xl flex-col gap-3 px-1">
+        <div className="admin-skeleton h-8 w-40 rounded-lg" />
+        <div className="admin-skeleton h-28 w-full rounded-xl" />
+        <div className="admin-skeleton h-28 w-full rounded-xl" />
         <p className="text-sm text-gray-500 dark:text-gray-400">{message}</p>
       </div>
     </div>

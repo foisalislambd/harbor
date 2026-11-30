@@ -3,7 +3,8 @@ import { AdminSectionTitle } from "@/components/admin/layout/admin-page-header";
 import { AdminEmptyState } from "@/components/admin/ui/admin-empty-state";
 import { AdminErrorState } from "@/components/admin/ui/admin-error-state";
 import { AdminLoading } from "@/components/admin/ui/admin-loading";
-import { formatBytes, formatWhen, api, type Stats } from "@/lib/harbor-api";
+import { RelativeTime } from "@/components/admin/ui/relative-time";
+import { formatBytes, api, type Stats } from "@/lib/harbor-api";
 import { Activity, Archive, ArrowRight, Clock, FolderKanban, HardDrive } from "lucide-react";
 import { Link } from "react-router-dom";
 import { useEffect, useState } from "react";
@@ -97,7 +98,7 @@ export default function DashboardPage() {
                       <p className="mt-0.5 text-xs text-gray-500">
                         {backup.project_name} · {backup.kind} · {formatBytes(backup.size_bytes)}
                       </p>
-                      <p className="mt-0.5 text-xs text-gray-500">{formatWhen(backup.created_at)}</p>
+                      <p className="mt-0.5 text-xs text-gray-500"><RelativeTime value={backup.created_at} /></p>
                     </div>
                   </li>
                 ))}
@@ -127,7 +128,7 @@ export default function DashboardPage() {
                         {event.action.replaceAll(".", " ").replaceAll("_", " ")}
                       </p>
                       <p className="truncate text-xs text-gray-500">
-                        {event.actor.replace(/^user:/, "").replace(/^key:/, "")} · {formatWhen(event.created_at)}
+                        {event.actor.replace(/^user:/, "").replace(/^key:/, "")} · <RelativeTime value={event.created_at} />
                       </p>
                     </div>
                   </li>

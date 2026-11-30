@@ -4,6 +4,7 @@ import { AdminLoading } from "@/components/admin/ui/admin-loading";
 import { ProviderLogo } from "@/components/provider-logo";
 import { fieldClass, labelClass, primaryButtonClass, quietButtonClass } from "@/lib/fields";
 import { api, formatBytes, type Destination, type StorageProvider, type StorageProviderList } from "@/lib/harbor-api";
+import { useUnsavedChanges } from "@/hooks/use-unsaved-changes";
 import { useEffect, useMemo, useState, type ReactNode } from "react";
 import { Link, useNavigate, useParams } from "react-router-dom";
 
@@ -71,7 +72,9 @@ export default function DestinationNewPage() {
   const [fieldErrors, setFieldErrors] = useState<Record<string, string>>({});
   const [saving, setSaving] = useState(false);
   const [form, setForm] = useState<FormState>(emptyForm);
+  const [baseline, setBaseline] = useState("");
   const [ready, setReady] = useState(false);
+  useUnsavedChanges(baseline !== "" && JSON.stringify(form) !== baseline);
 
   useEffect(() => {
     if (!authLoading && admin && admin.role !== "owner") {
@@ -94,7 +97,7 @@ export default function DestinationNewPage() {
             return;
           }
           setProvider(found);
-          setForm({
+          const next = {
             ...emptyForm,
             name: current.name,
             account_id: current.account_id,
@@ -105,13 +108,17 @@ export default function DestinationNewPage() {
             endpoint: current.endpoint,
             key_prefix: current.key_prefix || "harbor",
             allow_over_free: current.allow_over_free,
-          });
+          };
+          setForm(next);
+          setBaseline(JSON.stringify(next));
         } else if (providerId) {
           const found = catalog.items.find((item) => item.id === providerId);
           if (!found) setMissing(true);
           else {
             setProvider(found);
-            setForm((current) => ({ ...current, name: current.name || found.name }));
+            const next = { ...emptyForm, name: found.name };
+            setForm(next);
+            setBaseline(JSON.stringify(next));
           }
         }
         setReady(true);

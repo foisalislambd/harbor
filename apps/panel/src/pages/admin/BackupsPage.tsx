@@ -5,8 +5,11 @@ import { AdminLoading } from "@/components/admin/ui/admin-loading";
 import { AdminPagination } from "@/components/admin/ui/admin-pagination";
 import { useAdminToast } from "@/components/admin/ui/admin-toast-provider";
 import { useConfirm } from "@/hooks/use-confirm";
+import { CopyButton } from "@/components/admin/ui/copy-button";
+import { RelativeTime } from "@/components/admin/ui/relative-time";
+import { SearchableSelect } from "@/components/admin/ui/searchable-select";
 import { dangerButtonClass, fieldClass, labelClass, primaryButtonClass, quietButtonClass } from "@/lib/fields";
-import { api, downloadBackup, formatBytes, formatWhen, type Backup, type Project } from "@/lib/harbor-api";
+import { api, downloadBackup, formatBytes, type Backup, type Project } from "@/lib/harbor-api";
 import { ADMIN_PAGE_SIZE } from "@/lib/page-slice";
 import { Archive, Download, FileUp, Search, Trash2, Upload } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
@@ -162,15 +165,15 @@ export default function BackupsPage() {
 
       <form onSubmit={upload} className="admin-card">
         <div className="admin-card-body flex flex-col gap-3 md:flex-row md:items-end">
-          <label className="block min-w-0 md:w-56">
-            <span className={labelClass}>Project</span>
-            <select className={fieldClass} value={uploadProject} onChange={(e) => setUploadProject(e.target.value)} required>
-              <option value="">Select a project</option>
-              {projects.map((project) => (
-                <option key={project.id} value={project.id}>{project.name}</option>
-              ))}
-            </select>
-          </label>
+          <div className="min-w-0 md:w-64">
+            <SearchableSelect
+              label="Project"
+              options={projects.map((project) => ({ id: project.id, label: project.name }))}
+              value={uploadProject}
+              onChange={setUploadProject}
+              placeholder="Select a project"
+            />
+          </div>
           <label className="block md:w-40">
             <span className={labelClass}>Kind</span>
             <select className={fieldClass} value={kind} onChange={(e) => setKind(e.target.value)}>
@@ -225,23 +228,22 @@ export default function BackupsPage() {
             aria-label="Search backups"
           />
         </label>
-        <select
-          className={`${fieldClass} lg:w-64 lg:shrink-0`}
-          value={projectId}
-          onChange={(e) => {
-            const next = new URLSearchParams(params);
-            if (e.target.value) next.set("project_id", e.target.value);
-            else next.delete("project_id");
-            next.delete("page");
-            setParams(next);
-          }}
-          aria-label="Filter by project"
-        >
-          <option value="">All projects</option>
-          {projects.map((project) => (
-            <option key={project.id} value={project.id}>{project.name}</option>
-          ))}
-        </select>
+        <div className="min-w-0 lg:w-64 lg:shrink-0">
+          <SearchableSelect
+            label="Filter by project"
+            emptyLabel="All projects"
+            options={projects.map((project) => ({ id: project.id, label: project.name }))}
+            value={projectId}
+            placeholder="All projects"
+            onChange={(next) => {
+              const paramsNext = new URLSearchParams(params);
+              if (next) paramsNext.set("project_id", next);
+              else paramsNext.delete("project_id");
+              paramsNext.delete("page");
+              setParams(paramsNext);
+            }}
+          />
+        </div>
         <select
           className={`${fieldClass} lg:w-40 lg:shrink-0`}
           value={kindFilter}
@@ -314,7 +316,10 @@ export default function BackupsPage() {
                   />
                   <div className="min-w-0 flex-1">
                     <p className="truncate font-medium text-gray-900 dark:text-white">{backup.name}</p>
-                    <p className="admin-break text-xs text-gray-500">{backup.checksum_sha256.slice(0, 12)}…</p>
+                    <p className="admin-break flex items-center gap-1 text-xs text-gray-500">
+                      <span>{backup.checksum_sha256.slice(0, 12)}…</span>
+                      <CopyButton value={backup.checksum_sha256} label="checksum" />
+                    </p>
                   </div>
                   <span className="inline-flex shrink-0 rounded-full bg-gray-100 px-2 py-0.5 text-xs font-medium capitalize text-gray-700 dark:bg-white/10 dark:text-gray-200">
                     {backup.kind}
@@ -331,7 +336,7 @@ export default function BackupsPage() {
                   </div>
                   <div className="col-span-2">
                     <dt className="text-xs text-gray-500">When</dt>
-                    <dd className="text-gray-800 dark:text-gray-100">{formatWhen(backup.created_at)}</dd>
+                    <dd className="text-gray-800 dark:text-gray-100"><RelativeTime value={backup.created_at} /></dd>
                   </div>
                   <div className="col-span-2">
                     <dt className="text-xs text-gray-500">Where</dt>
@@ -425,7 +430,7 @@ export default function BackupsPage() {
                     </span>
                   </td>
                   <td className="whitespace-nowrap px-4 py-3">{formatBytes(backup.size_bytes)}</td>
-                  <td className="whitespace-nowrap px-4 py-3">{formatWhen(backup.created_at)}</td>
+                  <td className="whitespace-nowrap px-4 py-3"><RelativeTime value={backup.created_at} /></td>
                   <td className="px-4 py-3">
                     {backup.destination_only ? (
                       <p className="text-xs text-gray-500">No local copy</p>

@@ -5,6 +5,7 @@ import { AdminLoading } from "@/components/admin/ui/admin-loading";
 import { AdminPagination } from "@/components/admin/ui/admin-pagination";
 import { fieldClass, labelClass, primaryButtonClass, quietButtonClass } from "@/lib/fields";
 import { useAdminToast } from "@/components/admin/ui/admin-toast-provider";
+import { SearchableMultiSelect } from "@/components/admin/ui/searchable-select";
 import { ProviderLogo } from "@/components/provider-logo";
 import { api, formatBytes, type Destination, type DestinationList, type Project, type Settings } from "@/lib/harbor-api";
 import { CARD_PAGE_SIZE, slicePage } from "@/lib/page-slice";
@@ -247,28 +248,20 @@ export default function ProjectsPage() {
                   <span className="block text-xs text-gray-500">Do not keep a local copy. At least one destination is required.</span>
                 </span>
               </label>
-              {destinations.length > 0 && (
-                <fieldset>
-                  <legend className={labelClass}>Destinations</legend>
-                  <div className="grid gap-2">
-                    {destinations.map((destination) => {
-                      const checked = destinationIDs.includes(destination.id);
-                      return (
-                        <label key={destination.id} className="flex min-h-11 items-center gap-3 rounded-lg border border-gray-200 px-3 py-2 dark:border-gray-700">
-                          <input
-                            type="checkbox"
-                            className="h-5 w-5 accent-brand-500"
-                            checked={checked}
-                            onChange={() => setDestinationIDs(checked ? destinationIDs.filter((id) => id !== destination.id) : [...destinationIDs, destination.id])}
-                          />
-                          <ProviderLogo id={destination.provider} />
-                          <span className="text-sm text-gray-900 dark:text-white">{destination.name}</span>
-                        </label>
-                      );
-                    })}
-                  </div>
-                </fieldset>
-              )}
+              <SearchableMultiSelect
+                label="Destinations"
+                options={destinations.map((destination) => ({
+                  id: destination.id,
+                  label: destination.name,
+                  keywords: destination.provider_name || destination.provider,
+                  icon: <ProviderLogo id={destination.provider} />,
+                }))}
+                value={destinationIDs}
+                onChange={setDestinationIDs}
+                placeholder="Search by name or provider"
+                hint="Each backup is uploaded to every destination you select."
+                empty={<>No destinations yet. Add one on the <Link to="/destinations" className="font-medium text-brand-600 dark:text-brand-300">Destinations</Link> page.</>}
+              />
               {destinationOnly && destinationIDs.length === 0 && (
                 <p className="text-sm text-error-500">Select at least one destination.</p>
               )}

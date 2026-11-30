@@ -4,7 +4,8 @@ import { AdminLoading } from "@/components/admin/ui/admin-loading";
 import { AdminPagination } from "@/components/admin/ui/admin-pagination";
 import { AdminErrorState } from "@/components/admin/ui/admin-error-state";
 import { fieldClass } from "@/lib/fields";
-import { api, formatWhen, type AuditEvent } from "@/lib/harbor-api";
+import { RelativeTime } from "@/components/admin/ui/relative-time";
+import { api, type AuditEvent } from "@/lib/harbor-api";
 import { ADMIN_PAGE_SIZE } from "@/lib/page-slice";
 import { Activity, Archive, FolderPlus, KeyRound, Server, UserRound, type LucideIcon } from "lucide-react";
 import { useEffect, useState } from "react";
@@ -99,7 +100,7 @@ export default function ActivityPage() {
                       </span>
                       <span className="truncate">{action.label}</span>
                     </span>
-                    <span className="shrink-0 text-xs text-gray-500">{formatWhen(event.created_at)}</span>
+                    <RelativeTime value={event.created_at} className="shrink-0 text-xs text-gray-500" />
                   </div>
                   <p className="admin-break text-sm text-gray-700 dark:text-gray-200">{actorLabel(event.actor)}</p>
                   <p className="admin-break text-sm text-gray-500">{event.meta || event.target || "—"}</p>
@@ -124,7 +125,7 @@ export default function ActivityPage() {
                 const actor = actorLabel(event.actor);
                 return (
                   <tr key={event.id}>
-                    <td className="px-4 py-3 whitespace-nowrap text-gray-500">{formatWhen(event.created_at)}</td>
+                    <td className="px-4 py-3 whitespace-nowrap text-gray-500"><RelativeTime value={event.created_at} /></td>
                     <td className="px-4 py-3">
                       <span className="inline-flex items-center gap-2 font-medium text-gray-900 dark:text-white">
                         <span className="admin-icon-well h-7 w-7 rounded-md">

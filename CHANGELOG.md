@@ -17,6 +17,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ### Added
 
+- Projects pick destinations from a searchable list with chips, keyboard controls, and a link to add one when none exist. Backup project filters use the same search. Times show as relative, with the full date on hover.
 - A project can select several destinations. Each backup is uploaded to all of them, and the run is success, partial, or failed from those results. The backup lists the status, size, and remote path of every destination.
 - Destination-only mode, per project and as the default for new projects. The archive is written to a temp file, uploaded, then removed. Download and retention use the destinations. A destination-only project must keep at least one destination.
 - Panel pages stack into cards below the tablet breakpoint, and Playwright checks 360, 390, 768, 1024, 1280, and 1440 pixel widths for overflow.
