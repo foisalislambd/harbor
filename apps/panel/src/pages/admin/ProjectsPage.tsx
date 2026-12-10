@@ -12,6 +12,7 @@ import { api, formatBytes, type Destination, type DestinationList, type Project,
 import { CARD_PAGE_SIZE, slicePage } from "@/lib/page-slice";
 import { FolderKanban, X } from "lucide-react";
 import { useEffect, useMemo, useRef, useState } from "react";
+import { createPortal } from "react-dom";
 import { Link, useSearchParams } from "react-router-dom";
 
 function projectWhere(project: Project) {
@@ -214,15 +215,16 @@ export default function ProjectsPage() {
         </div>
       )}
 
-      {open && (
-        <div className="fixed inset-0 z-50 flex items-end justify-center bg-gray-950/50 p-0 sm:items-center sm:p-4" onMouseDown={backdrop.onMouseDown} onClick={backdrop.onClick}>
+      {open && createPortal(
+        <div className="admin-portal fixed inset-0 z-[60] flex items-end justify-center p-0 sm:items-center sm:p-4">
+          <div className="admin-overlay absolute inset-0 bg-gray-950/50" data-backdrop="" onMouseDown={backdrop.onMouseDown} onClick={backdrop.onClick} aria-hidden />
           <form
             ref={createPanelRef}
             role="dialog"
             aria-modal="true"
             aria-labelledby="new-project-title"
             onSubmit={createProject}
-            className="admin-dialog max-h-[92dvh] w-full max-w-md overflow-y-auto rounded-t-2xl border border-gray-200 bg-white shadow-xl sm:rounded-xl dark:border-[#3a4860] dark:bg-[#243044]"
+            className="admin-dialog relative max-h-[92dvh] w-full max-w-md overflow-y-auto rounded-t-2xl border border-gray-200 bg-white shadow-xl sm:rounded-xl dark:border-[#3a4860] dark:bg-[#243044]"
           >
             <div className="flex items-center justify-between border-b border-gray-200 px-4 py-4 sm:px-5 dark:border-[#3a4860]">
               <h2 id="new-project-title" className="text-base font-semibold text-gray-900 dark:text-white">New project</h2>
@@ -283,7 +285,8 @@ export default function ProjectsPage() {
               <button type="submit" className={primaryButtonClass} disabled={saving || (destinationOnly && destinationIDs.length === 0)}>{saving ? "Saving…" : "Create"}</button>
             </div>
           </form>
-        </div>
+        </div>,
+        document.body,
       )}
     </div>
   );

@@ -15,10 +15,11 @@ export function useBackdropDismiss(onClose: () => void) {
   };
 }
 
-/** Escape closes an open combobox or list first. The next Escape closes the layer. */
+/** Escape closes a nested picker first. The next Escape closes the layer.
+ * A dialog whose own search field is a combobox is not a nested picker. */
 export function onLayerEscape(event: KeyboardEvent, panel: ParentNode | null, onClose: () => void) {
   if (event.key !== "Escape") return;
-  if (panel?.querySelector('[role="combobox"][aria-expanded="true"], [role="listbox"]')) return;
+  if (panel?.querySelector("[data-nested-layer]")) return;
   event.preventDefault();
   event.stopPropagation();
   onClose();

@@ -157,7 +157,7 @@ export function SearchableMultiSelect({
           <ChevronDown className="pointer-events-none absolute top-1/2 right-3 h-4 w-4 -translate-y-1/2 text-gray-400" aria-hidden />
         </div>
           {open && (
-            <div className="mt-1 overflow-hidden rounded-lg border border-gray-200 bg-white shadow-lg dark:border-gray-700 dark:bg-gray-900">
+            <div data-nested-layer="" className="mt-1 overflow-hidden rounded-lg border border-gray-200 bg-white shadow-lg dark:border-gray-700 dark:bg-gray-900">
               <div className="flex gap-2 border-b border-gray-100 px-2 py-1.5 dark:border-gray-800">
                 <button type="button" className="h-11 flex-1 rounded-lg text-sm font-medium text-brand-700 hover:bg-brand-50 dark:text-brand-200 dark:hover:bg-white/10" onClick={selectFiltered}>
                   Select matching
@@ -288,7 +288,7 @@ export function SearchableSelect({ label, options, value, onChange, placeholder 
         />
       </div>
       {open && (
-        <ul id={listId} role="listbox" aria-labelledby={labelId} className="admin-scrollbar mt-1 max-h-60 overflow-y-auto rounded-lg border border-gray-200 bg-white p-1 shadow-lg dark:border-gray-700 dark:bg-gray-900">
+        <ul id={listId} role="listbox" aria-labelledby={labelId} data-nested-layer="" className="admin-scrollbar mt-1 max-h-60 overflow-y-auto rounded-lg border border-gray-200 bg-white p-1 shadow-lg dark:border-gray-700 dark:bg-gray-900">
           {filtered.length === 0 ? (
             <li className="px-3 py-6 text-center text-sm text-gray-500" role="status">No results</li>
           ) : filtered.map((option, index) => (

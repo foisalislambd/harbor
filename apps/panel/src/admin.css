@@ -173,12 +173,17 @@ select.admin-field {
   padding: 0.75rem 0.875rem;
 }
 
-.admin-content.space-y-6 > :not([hidden]) ~ :not([hidden]) {
+.admin-content.space-y-6 > :not([hidden]) ~ :not([hidden]):not(.admin-portal) {
   margin-top: 1rem;
 }
 
-.admin-content.space-y-5 > :not([hidden]) ~ :not([hidden]) {
+.admin-content.space-y-5 > :not([hidden]) ~ :not([hidden]):not(.admin-portal) {
   margin-top: 0.75rem;
+}
+
+/* A fixed layer inside a spaced stack must not inherit that stack's margin. */
+.admin-portal {
+  margin: 0;
 }
 
 .admin-scrollbar::-webkit-scrollbar {

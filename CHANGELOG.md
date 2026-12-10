@@ -32,6 +32,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ### Fixed
 
+- Dialog backdrops cover the viewport from the top edge. The page stack's sibling margin no longer shifts a fixed layer down over the header.
 - Opening the destination list no longer swallows the next click. Create still submits while the list is open, and Escape closes the list before the dialog.
 - The Telegram QR code is drawn across the whole image, so it shows large enough to scan. Sign-in opens in a dialog instead of stretching the destination card.
 - Telegram sign-in leads with a QR code (`auth.exportLoginToken`, then `auth.importLoginToken` when the account is on another datacenter, then `auth.checkPassword` when a cloud password is required). Phone login is one `auth.sendCode`, then `auth.signIn`, on the same connection. A second click waits for the request already in flight. The panel does not show protocol names, and it does not offer resend or cancel.

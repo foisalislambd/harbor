@@ -1,4 +1,5 @@
 import { SearchableMultiSelect } from "@/components/admin/ui/searchable-select";
+import { onLayerEscape } from "@/lib/backdrop";
 import { filterSearchOptions, type SearchOption } from "@/lib/search-options";
 import { render, screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
@@ -96,10 +97,7 @@ describe("SearchableMultiSelect", () => {
     const user = userEvent.setup();
     const onDialog = vi.fn();
     function onKey(event: KeyboardEvent) {
-      const panel = document.body;
-      if (event.key !== "Escape") return;
-      if (panel.querySelector('[role="combobox"][aria-expanded="true"], [role="listbox"]')) return;
-      onDialog();
+      onLayerEscape(event, document.body, onDialog);
     }
     document.addEventListener("keydown", onKey, true);
     render(<Harness />);

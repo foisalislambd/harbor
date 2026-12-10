@@ -3,6 +3,7 @@ import { fieldClass, quietButtonClass } from "@/lib/fields";
 import { api, type TelegramCode, type TelegramQR } from "@/lib/harbor-api";
 import { X } from "lucide-react";
 import { useEffect, useId, useRef, useState } from "react";
+import { createPortal } from "react-dom";
 
 export function TelegramSignIn({
   destinationID,
@@ -118,14 +119,15 @@ export function TelegramSignIn({
     }
   }
 
-  return (
-    <div className="fixed inset-0 z-50 flex items-end justify-center bg-gray-950/40 p-0 sm:items-center sm:p-4" onMouseDown={backdrop.onMouseDown} onClick={backdrop.onClick}>
+  return createPortal(
+    <div className="admin-portal fixed inset-0 z-[60] flex items-end justify-center p-0 sm:items-center sm:p-4">
+    <div className="admin-overlay absolute inset-0 bg-gray-950/40" data-backdrop="" onMouseDown={backdrop.onMouseDown} onClick={backdrop.onClick} aria-hidden />
     <div
       ref={panelRef}
       role="dialog"
       aria-modal="true"
       aria-labelledby={titleID}
-      className="admin-card admin-dialog max-h-[92dvh] w-full max-w-md overflow-y-auto rounded-t-2xl sm:rounded-xl"
+      className="admin-card admin-dialog relative max-h-[92dvh] w-full max-w-md overflow-y-auto rounded-t-2xl sm:rounded-xl"
       onClick={(event) => event.stopPropagation()}
     >
     <div className="admin-card-body space-y-4">
@@ -224,6 +226,7 @@ export function TelegramSignIn({
       </details>
     </div>
     </div>
-    </div>
+    </div>,
+    document.body,
   );
 }

@@ -110,6 +110,7 @@ export function AdminDialog({
     >
       <div
         className="admin-overlay absolute inset-0 bg-gray-950/50 backdrop-blur-[2px]"
+        data-backdrop=""
         onMouseDown={backdrop.onMouseDown}
         onClick={backdrop.onClick}
         aria-hidden
@@ -239,7 +240,7 @@ export function AdminDialogShell({
   useDialogBehavior(true, panelRef, onClose, initialFocusRef);
   return createPortal(
     <div className="admin-portal fixed inset-0 z-[60] flex items-start justify-center p-3 pt-[10vh] sm:p-4">
-      <div className="admin-overlay absolute inset-0 bg-gray-950/50 backdrop-blur-[2px]" onMouseDown={backdrop.onMouseDown} onClick={backdrop.onClick} aria-hidden />
+      <div className="admin-overlay absolute inset-0 bg-gray-950/50 backdrop-blur-[2px]" data-backdrop="" onMouseDown={backdrop.onMouseDown} onClick={backdrop.onClick} aria-hidden />
       <div
         ref={panelRef}
         role="dialog"
