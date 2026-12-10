@@ -82,8 +82,8 @@ async function ensureOwner(page: Page) {
   await expect(dashboard).toBeVisible();
   await page.evaluate(async () => {
     const listed = await fetch("/api/v1/projects", { headers: { "X-Harbor-Request": "1" }, credentials: "include" });
-    const body = (await listed.json()) as { items: { id: string }[] };
-    if (body.items.length > 0) return;
+    const body = (await listed.json()) as { items: { id: string; name: string }[] };
+    if (body.items.some((item) => item.name === "Ledger")) return;
     await fetch("/api/v1/projects", {
       method: "POST",
       headers: { "Content-Type": "application/json", "X-Harbor-Request": "1" },

@@ -7,6 +7,7 @@ import { AdminRowActions } from "@/components/admin/ui/admin-row-actions";
 import type { PortalUserRow, UserAccountStatus } from "@/lib/admin-api";
 import { Search, X } from "lucide-react";
 import { useMemo, useState } from "react";
+import { createPortal } from "react-dom";
 
 type StatusFilter = "all" | UserAccountStatus;
 type ProviderFilter = "all" | "email" | "google";
@@ -41,11 +42,12 @@ function UserDetailPanel({
   user: PortalUserRow;
   onClose: () => void;
 }) {
-  return (
-    <div className="fixed inset-0 z-50 flex justify-end">
+  return createPortal(
+    <div className="admin-portal fixed inset-0 z-[60] flex justify-end">
       <button
         type="button"
         className="absolute inset-0 bg-gray-900/40"
+        data-backdrop=""
         aria-label="Close user details"
         onClick={onClose}
       />
@@ -99,7 +101,8 @@ function UserDetailPanel({
           ))}
         </dl>
       </aside>
-    </div>
+    </div>,
+    document.body,
   );
 }
 

@@ -22,7 +22,8 @@ export function AdminBackdrop() {
   return (
     <button
       type="button"
-      className="fixed inset-0 z-40 bg-gray-900/60 backdrop-blur-[2px] lg:hidden"
+      className="admin-portal fixed inset-0 z-40 bg-gray-900/60 backdrop-blur-[2px] lg:hidden"
+      data-backdrop=""
       onClick={closeMobileSidebar}
       aria-label="Close navigation"
     />

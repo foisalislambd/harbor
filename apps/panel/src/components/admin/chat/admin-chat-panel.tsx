@@ -229,7 +229,8 @@ export function AdminChatPanel({ overlay = false }: Props) {
       {!isDesktop && (
         <button
           type="button"
-          className="fixed inset-0 z-40 bg-black/40 backdrop-blur-[1px] lg:hidden"
+          className="admin-portal fixed inset-0 z-40 bg-black/40 backdrop-blur-[1px] lg:hidden"
+          data-backdrop=""
           onClick={closePanel}
           aria-label="Close chat"
         />

@@ -41,7 +41,7 @@ export default function DashboardPage() {
   return (
     <div className="admin-content space-y-5">
       <DashboardWelcome />
-      <div className="grid grid-cols-2 gap-3 sm:gap-4 lg:grid-cols-4">
+      <div className="grid grid-cols-2 gap-2 lg:grid-cols-4">
         {cards.map((card) => {
           const Icon = card.icon;
           return (
@@ -53,7 +53,7 @@ export default function DashboardPage() {
                   </span>
                   <p className="truncate text-xs font-medium text-gray-500 sm:text-sm">{card.label}</p>
                 </div>
-                <p className="mt-2 truncate text-2xl font-semibold tracking-tight text-gray-900 sm:text-3xl dark:text-white">{card.value}</p>
+                <p className="mt-1.5 truncate text-xl font-semibold tracking-tight text-gray-900 dark:text-white">{card.value}</p>
               </div>
             </div>
           );

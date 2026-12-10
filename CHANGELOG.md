@@ -8,6 +8,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ### Security
 
+- The panel depends on react-router and react-router-dom 7.18.7, which include the fixes for GHSA-2rq8-3rm6-2w8f and GHSA-qhgm-jj2j-75wj.
 - Project quotas are checked inside an immediate SQLite transaction, so two uploads cannot both pass a quota that only one of them fits.
 - Login lockouts are no longer dropped when the failure map is full. New keys fail closed until a slot frees.
 - Deleting a destination queues remote copies that no other destination still needs, tries to delete them, and keeps the destination if a delete fails.
@@ -17,7 +18,8 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ### Added
 
-- Projects pick destinations from a searchable list with chips, keyboard controls, and a link to add one when none exist. Backup project filters use the same search. Times show as relative, with the full date on hover.
+- The panel is denser and uses the full width of the window. Controls are 36px on a mouse and 44px on a touch screen.
+- The agent prompt tells a coding agent to read `HARBOR_URL` and `HARBOR_TOKEN` from the environment. It no longer asks for a pasted key or a test backup.
 - A project can select several destinations. Each backup is uploaded to all of them, and the run is success, partial, or failed from those results. The backup lists the status, size, and remote path of every destination.
 - Destination-only mode, per project and as the default for new projects. The archive is written to a temp file, uploaded, then removed. Download and retention use the destinations. A destination-only project must keep at least one destination.
 - Panel pages stack into cards below the tablet breakpoint, and Playwright checks 360, 390, 768, 1024, 1280, and 1440 pixel widths for overflow.
@@ -30,6 +32,8 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ### Fixed
 
+- Dialog backdrops cover the viewport from the top edge. The page stack's sibling margin no longer shifts a fixed layer down over the header.
+- Opening the destination list no longer swallows the next click. Create still submits while the list is open, and Escape closes the list before the dialog.
 - The Telegram QR code is drawn across the whole image, so it shows large enough to scan. Sign-in opens in a dialog instead of stretching the destination card.
 - Telegram sign-in leads with a QR code (`auth.exportLoginToken`, then `auth.importLoginToken` when the account is on another datacenter, then `auth.checkPassword` when a cloud password is required). Phone login is one `auth.sendCode`, then `auth.signIn`, on the same connection. A second click waits for the request already in flight. The panel does not show protocol names, and it does not offer resend or cancel.
 - The Destinations page lists each destination with its status and Test, Edit, and Delete actions. Adding one starts from a service grid, then a short form. Telegram sign-in leads with the QR code. The page does not show protocol names or datacenter numbers.
