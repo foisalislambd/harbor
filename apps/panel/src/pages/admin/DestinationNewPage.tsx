@@ -1,10 +1,11 @@
 import { useAdminAuth } from "@/components/admin/auth/admin-auth-provider";
 import { AdminPageHeader } from "@/components/admin/layout/admin-page-header";
-import { AdminLoading } from "@/components/admin/ui/admin-loading";
+import { DestinationCatalogSkeleton, DestinationFormSkeleton } from "@/components/admin/ui/page-skeletons";
 import { ProviderLogo } from "@/components/provider-logo";
 import { fieldClass, labelClass, primaryButtonClass, quietButtonClass } from "@/lib/fields";
 import { api, formatBytes, type Destination, type StorageProvider, type StorageProviderList } from "@/lib/harbor-api";
 import { useUnsavedChanges } from "@/hooks/use-unsaved-changes";
+import { useSkeletonGate } from "@/lib/skeleton-gate";
 import { useEffect, useMemo, useState, type ReactNode } from "react";
 import { Link, useNavigate, useParams } from "react-router-dom";
 
@@ -162,7 +163,18 @@ export default function DestinationNewPage() {
     }
   }
 
-  if (!ready && !error) return <AdminLoading message="Loading…" />;
+  const showSkeleton = useSkeletonGate(!ready && !error);
+  if (showSkeleton || (!ready && !error)) {
+    return (
+      <div className="admin-content space-y-6">
+        <AdminPageHeader
+          title={editing ? "Edit destination" : "Add destination"}
+          actions={<Link to="/destinations" className={quietButtonClass}>Back</Link>}
+        />
+        {showSkeleton ? (providerId || editing ? <DestinationFormSkeleton /> : <DestinationCatalogSkeleton />) : null}
+      </div>
+    );
+  }
 
   if (!providerId && !editing) {
     return (

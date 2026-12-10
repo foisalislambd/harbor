@@ -1,12 +1,13 @@
 import { AdminPageHeader } from "@/components/admin/layout/admin-page-header";
 import { AdminEmptyState } from "@/components/admin/ui/admin-empty-state";
-import { AdminLoading } from "@/components/admin/ui/admin-loading";
+import { ActivitySkeleton } from "@/components/admin/ui/page-skeletons";
 import { AdminPagination } from "@/components/admin/ui/admin-pagination";
 import { AdminErrorState } from "@/components/admin/ui/admin-error-state";
 import { fieldClass } from "@/lib/fields";
 import { RelativeTime } from "@/components/admin/ui/relative-time";
 import { api, type AuditEvent } from "@/lib/harbor-api";
 import { ADMIN_PAGE_SIZE } from "@/lib/page-slice";
+import { useSkeletonGate } from "@/lib/skeleton-gate";
 import { Activity, Archive, FolderPlus, KeyRound, Server, UserRound, type LucideIcon } from "lucide-react";
 import { useEffect, useState } from "react";
 
@@ -57,10 +58,10 @@ export default function ActivityPage() {
     };
   }, [page, applied, attempt]);
 
-  if (error && !items) {
+  const showSkeleton = useSkeletonGate(!items && !error);
+  if (error && !items && !showSkeleton) {
     return <AdminErrorState message={error} onRetry={() => { setError(null); setAttempt((n) => n + 1); }} />;
   }
-  if (!items) return <AdminLoading message="Loading activity…" />;
 
   return (
     <div className="admin-content space-y-6">
@@ -81,7 +82,7 @@ export default function ActivityPage() {
         </label>
         <button type="submit" className="admin-btn admin-btn-secondary w-full sm:w-auto">Search</button>
       </form>
-      {items.length === 0 ? (
+      {showSkeleton ? <ActivitySkeleton /> : !items ? null : items.length === 0 ? (
         <div className="admin-card">
           <AdminEmptyState icon={Activity} title="No activity yet" description="Sign-ins, new projects, and stored backups show up here." />
         </div>

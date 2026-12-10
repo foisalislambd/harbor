@@ -1,5 +1,7 @@
 import { onLayerEscape, useBackdropDismiss } from "@/lib/backdrop";
+import { TelegramQrSkeleton } from "@/components/admin/ui/page-skeletons";
 import { fieldClass, quietButtonClass } from "@/lib/fields";
+import { useSkeletonGate } from "@/lib/skeleton-gate";
 import { api, type TelegramCode, type TelegramQR } from "@/lib/harbor-api";
 import { X } from "lucide-react";
 import { useEffect, useId, useRef, useState } from "react";
@@ -30,6 +32,7 @@ export function TelegramSignIn({
   const titleID = useId();
   const panelRef = useRef<HTMLDivElement>(null);
   const backdrop = useBackdropDismiss(onClose);
+  const showQrSkeleton = useSkeletonGate(!qr?.image && phase !== "password" && !error);
 
   useEffect(() => {
     function onKey(event: KeyboardEvent) {
@@ -166,6 +169,8 @@ export function TelegramSignIn({
           <img src={qr.image} alt="QR code to link this Telegram account" className="h-64 w-64 max-w-full rounded-lg bg-white p-3" />
           <p className="text-sm text-gray-500" aria-live="polite">Refreshes in {left}s</p>
         </div>
+      ) : showQrSkeleton ? (
+        <TelegramQrSkeleton />
       ) : (
         <p className="text-sm text-gray-500">{error ? "Try again in a moment." : "Preparing the code…"}</p>
       )}

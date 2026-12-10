@@ -1,6 +1,6 @@
 import { AdminPageHeader, AdminSectionTitle } from "@/components/admin/layout/admin-page-header";
 import { useAdminToast } from "@/components/admin/ui/admin-toast-provider";
-import { AdminLoading } from "@/components/admin/ui/admin-loading";
+import { SettingsSkeleton, SettingsTeamSkeleton } from "@/components/admin/ui/page-skeletons";
 import { useConfirm } from "@/hooks/use-confirm";
 import { useUnsavedChanges } from "@/hooks/use-unsaved-changes";
 import { AdminPagination } from "@/components/admin/ui/admin-pagination";
@@ -8,6 +8,7 @@ import { useAdminAuth } from "@/components/admin/auth/admin-auth-provider";
 import { dangerButtonClass, fieldClass, labelClass, primaryButtonClass } from "@/lib/fields";
 import { api, formatBytes, type SessionUser, type Settings } from "@/lib/harbor-api";
 import { SECTION_PAGE_SIZE, slicePage } from "@/lib/page-slice";
+import { useSkeletonGate } from "@/lib/skeleton-gate";
 import { KeyRound, Server, Users } from "lucide-react";
 import { useEffect, useState } from "react";
 
@@ -63,7 +64,7 @@ export default function SettingsPage() {
     };
   }, []);
 
-  if (!settings && !error) return <AdminLoading message="Loading settings…" />;
+  const showSkeleton = useSkeletonGate(!settings && !error);
 
   return (
     <div className="admin-content space-y-6">
@@ -74,7 +75,7 @@ export default function SettingsPage() {
       {error && <p className="text-sm text-error-500">{error}</p>}
       {message && <p className="text-sm text-success-600">{message}</p>}
 
-      {settings && (
+      {showSkeleton ? <SettingsSkeleton /> : settings && (
         <form
           className="admin-card"
           onSubmit={(e) => {
@@ -200,7 +201,7 @@ export default function SettingsPage() {
           </form>
           )}
           <ul className="divide-y divide-gray-100 dark:divide-gray-800">
-            {slicePage(users, userPage, SECTION_PAGE_SIZE).rows.map((user) => (
+            {showSkeleton ? <li><SettingsTeamSkeleton /></li> : slicePage(users, userPage, SECTION_PAGE_SIZE).rows.map((user) => (
               <li key={user.id} className="flex flex-col gap-2 py-3 text-sm sm:flex-row sm:items-center sm:justify-between">
                 <span className="min-w-0">
                   <span className="block font-medium text-gray-900 dark:text-white">{user.name}</span>

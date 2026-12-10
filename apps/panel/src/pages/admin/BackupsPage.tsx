@@ -1,7 +1,7 @@
 import { AdminPageHeader } from "@/components/admin/layout/admin-page-header";
 import { AdminEmptyState } from "@/components/admin/ui/admin-empty-state";
 import { AdminErrorState } from "@/components/admin/ui/admin-error-state";
-import { AdminLoading } from "@/components/admin/ui/admin-loading";
+import { BackupsTableSkeleton } from "@/components/admin/ui/page-skeletons";
 import { AdminPagination } from "@/components/admin/ui/admin-pagination";
 import { useAdminToast } from "@/components/admin/ui/admin-toast-provider";
 import { useConfirm } from "@/hooks/use-confirm";
@@ -11,6 +11,7 @@ import { SearchableSelect } from "@/components/admin/ui/searchable-select";
 import { dangerButtonClass, fieldClass, labelClass, primaryButtonClass, quietButtonClass } from "@/lib/fields";
 import { api, downloadBackup, formatBytes, type Backup, type Project } from "@/lib/harbor-api";
 import { ADMIN_PAGE_SIZE } from "@/lib/page-slice";
+import { useSkeletonGate } from "@/lib/skeleton-gate";
 import { Archive, Download, FileUp, Search, Trash2, Upload } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 import { useSearchParams } from "react-router-dom";
@@ -154,6 +155,8 @@ export default function BackupsPage() {
     });
   }
 
+  const showSkeleton = useSkeletonGate(items === null && !error);
+
   return (
     <div className="admin-content space-y-6">
       <AdminPageHeader
@@ -207,7 +210,7 @@ export default function BackupsPage() {
         </div>
       </form>
 
-      <div className="flex flex-col gap-3 lg:flex-row lg:items-center">
+      <div className="flex flex-col gap-3 lg:flex-row lg:items-center" data-layout="backups-filters">
         <label className="relative block min-w-0 flex-1">
           <Search className="pointer-events-none absolute top-1/2 left-3 h-4 w-4 -translate-y-1/2 text-gray-400" aria-hidden />
           <input
@@ -293,17 +296,17 @@ export default function BackupsPage() {
         </div>
       )}
 
-      {!items ? (
-        <AdminLoading message="Loading backups…" />
-      ) : items.length === 0 ? (
+      {showSkeleton ? (
+        <BackupsTableSkeleton />
+      ) : !items ? null : items.length === 0 ? (
         <div className="admin-card">
           <AdminEmptyState icon={Archive} title="No backups match" description="Upload a file above, or push one with a project API key." />
         </div>
       ) : (
         <div className="admin-card min-w-0 overflow-hidden">
           <ul className="divide-y divide-gray-100 md:hidden dark:divide-gray-800">
-            {items.map((backup) => (
-              <li key={backup.id} className="space-y-3 px-4 py-4">
+            {items.map((backup, index) => (
+              <li key={backup.id} className="space-y-3 px-4 py-4" data-layout={index === 0 ? "backup-card" : undefined}>
                 <div className="flex items-start gap-3">
                   <input
                     type="checkbox"
@@ -400,8 +403,8 @@ export default function BackupsPage() {
               </tr>
             </thead>
             <tbody className="divide-y divide-gray-100 dark:divide-gray-800">
-              {items.map((backup) => (
-                <tr key={backup.id}>
+              {items.map((backup, index) => (
+                <tr key={backup.id} data-layout={index === 0 ? "backup-row" : undefined}>
                   <td className="w-10 px-4 py-3">
                     <input
                       type="checkbox"

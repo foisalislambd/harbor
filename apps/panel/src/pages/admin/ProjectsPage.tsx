@@ -1,7 +1,7 @@
 import { AdminPageHeader } from "@/components/admin/layout/admin-page-header";
 import { AdminAddButton } from "@/components/admin/ui/admin-add-button";
 import { AdminEmptyState } from "@/components/admin/ui/admin-empty-state";
-import { AdminLoading } from "@/components/admin/ui/admin-loading";
+import { ProjectsSkeleton } from "@/components/admin/ui/page-skeletons";
 import { AdminPagination } from "@/components/admin/ui/admin-pagination";
 import { fieldClass, labelClass, primaryButtonClass, quietButtonClass } from "@/lib/fields";
 import { useAdminToast } from "@/components/admin/ui/admin-toast-provider";
@@ -10,6 +10,7 @@ import { ProviderLogo } from "@/components/provider-logo";
 import { onLayerEscape, useBackdropDismiss } from "@/lib/backdrop";
 import { api, formatBytes, type Destination, type DestinationList, type Project, type Settings } from "@/lib/harbor-api";
 import { CARD_PAGE_SIZE, slicePage } from "@/lib/page-slice";
+import { useSkeletonGate } from "@/lib/skeleton-gate";
 import { FolderKanban, X } from "lucide-react";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { createPortal } from "react-dom";
@@ -135,8 +136,7 @@ export default function ProjectsPage() {
     return rows;
   }, [projects, query, sort]);
 
-  if (!projects && !error) return <AdminLoading message="Loading projects…" />;
-
+  const showSkeleton = useSkeletonGate(!projects && !error);
   const paged = slicePage(visible, page, CARD_PAGE_SIZE);
 
   return (
@@ -146,8 +146,8 @@ export default function ProjectsPage() {
         actions={<AdminAddButton label="New project" onClick={() => void openCreate()} />}
       />
       {error && <p className="text-sm text-error-500" role="alert">{error}</p>}
-      {projects && projects.length > 0 && (
-        <div className="flex flex-col gap-3 sm:flex-row">
+      {showSkeleton ? <ProjectsSkeleton /> : projects && projects.length > 0 && (
+        <div className="flex flex-col gap-3 sm:flex-row" data-layout="projects-toolbar">
           <label className="block min-w-0 flex-1">
             <span className="sr-only">Filter projects</span>
             <input className={fieldClass} value={query} onChange={(e) => { setQuery(e.target.value); setPage(1); }} placeholder="Filter by name" />
@@ -162,7 +162,7 @@ export default function ProjectsPage() {
           </label>
         </div>
       )}
-      {projects && projects.length === 0 ? (
+      {!projects || showSkeleton ? null : projects.length === 0 ? (
         <div className="admin-card">
           <AdminEmptyState
             icon={FolderKanban}
@@ -174,8 +174,8 @@ export default function ProjectsPage() {
         <div className="space-y-4">
         {visible.length === 0 && <p className="text-sm text-gray-500">No projects match that filter.</p>}
         <div className="grid gap-2 sm:grid-cols-2 xl:grid-cols-3 2xl:grid-cols-4">
-          {paged.rows.map((project) => (
-            <Link key={project.id} to={`/projects/${project.id}`} className="admin-card transition hover:border-brand-300 hover:shadow-sm">
+          {paged.rows.map((project, index) => (
+            <Link key={project.id} to={`/projects/${project.id}`} className="admin-card transition hover:border-brand-300 hover:shadow-sm" data-layout={index === 0 ? "project-card" : undefined}>
               <div className="flex items-center gap-3 px-4 py-3">
                 <span className="admin-icon-well">
                   <FolderKanban className="h-4 w-4" aria-hidden />

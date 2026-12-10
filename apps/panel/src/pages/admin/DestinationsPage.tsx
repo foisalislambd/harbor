@@ -3,12 +3,13 @@ import { useAdminToast } from "@/components/admin/ui/admin-toast-provider";
 import { useConfirm } from "@/hooks/use-confirm";
 import { AdminPageHeader } from "@/components/admin/layout/admin-page-header";
 import { AdminEmptyState } from "@/components/admin/ui/admin-empty-state";
-import { AdminLoading } from "@/components/admin/ui/admin-loading";
+import { DestinationsSkeleton } from "@/components/admin/ui/page-skeletons";
 import { AdminPagination } from "@/components/admin/ui/admin-pagination";
 import { ProviderLogo } from "@/components/provider-logo";
 import { dangerButtonClass, primaryButtonClass, quietButtonClass } from "@/lib/fields";
 import { api, formatBytes, type Destination, type DestinationList } from "@/lib/harbor-api";
 import { slicePage } from "@/lib/page-slice";
+import { useSkeletonGate } from "@/lib/skeleton-gate";
 import { Cloud, Plus } from "lucide-react";
 import { useEffect, useState } from "react";
 import { Link, useLocation } from "react-router-dom";
@@ -73,8 +74,7 @@ export default function DestinationsPage() {
     };
   }, [location.state]);
 
-  if (!items && !error) return <AdminLoading message="Loading destinations…" />;
-
+  const showSkeleton = useSkeletonGate(!items && !error);
   const pageSize = 6;
   const paged = slicePage(items ?? [], page, pageSize);
 
@@ -94,7 +94,7 @@ export default function DestinationsPage() {
       {message && <p className="text-sm text-success-600" role="status">{message}</p>}
       {!isOwner && <p className="text-sm text-gray-500">Only the owner can add or change destinations.</p>}
 
-      {items && items.length === 0 ? (
+      {showSkeleton ? <DestinationsSkeleton /> : !items ? null : items.length === 0 ? (
         <div className="admin-card">
           <AdminEmptyState icon={Cloud} title="No destinations yet" description="Add object storage or Telegram when you want a second copy. Backups stay on this machine either way." />
         </div>
