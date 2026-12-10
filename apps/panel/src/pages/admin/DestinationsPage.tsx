@@ -100,7 +100,7 @@ export default function DestinationsPage() {
         </div>
       ) : (
         <div className="space-y-4">
-        <div className="grid gap-4 lg:grid-cols-2">
+        <div className="grid gap-2 sm:grid-cols-2 xl:grid-cols-3">
           {paged.rows.map((destination) => {
             const check = checks[destination.id];
             const status = statusOf(destination, check);

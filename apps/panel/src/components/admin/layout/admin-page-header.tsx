@@ -11,7 +11,7 @@ export function AdminPageHeader({ title, description, actions }: Props) {
   return (
     <div className="flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between">
       <div className="min-w-0">
-        <h1 className="text-xl font-semibold tracking-tight text-gray-900 sm:text-2xl dark:text-white">
+        <h1 className="text-lg font-semibold tracking-tight text-gray-900 dark:text-white">
           {title}
         </h1>
         {description && (

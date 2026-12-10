@@ -31,7 +31,7 @@ export function AdminDashboardLayout() {
         <div className="flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden">
           <AdminHeader />
           <main id="admin-main" tabIndex={-1} className="admin-scrollbar min-h-0 flex-1 overflow-y-auto overflow-x-hidden focus:outline-none">
-            <div className="mx-auto w-full max-w-[1440px] px-3 py-4 sm:px-5 sm:py-5 lg:px-6">
+            <div className="w-full px-3 py-3 sm:px-4 sm:py-4 lg:px-5">
               <Outlet />
             </div>
           </main>

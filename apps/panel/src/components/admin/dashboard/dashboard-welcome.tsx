@@ -24,7 +24,7 @@ export function DashboardWelcome() {
   const name = admin?.username ?? adminConfig.brand.name;
 
   return (
-    <div className="relative overflow-hidden rounded-xl border border-brand-200/60 bg-gradient-to-br from-brand-500 via-brand-600 to-brand-800 p-4 sm:p-6 dark:border-brand-500/20">
+    <div className="relative overflow-hidden rounded-lg border border-brand-200/60 bg-gradient-to-br from-brand-500 via-brand-600 to-brand-800 p-3 sm:p-4 dark:border-brand-500/20">
       <div
         className="pointer-events-none absolute -top-16 -right-16 h-48 w-48 rounded-full bg-white/10 blur-2xl"
         aria-hidden
@@ -34,12 +34,12 @@ export function DashboardWelcome() {
         aria-hidden
       />
 
-      <div className="relative flex flex-col gap-5 sm:flex-row sm:items-center sm:justify-between">
+      <div className="relative flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
         <div className="min-w-0">
           <p className="text-sm font-medium text-brand-100">
             {getGreeting()}, {name}
           </p>
-          <h1 className="mt-1 text-xl font-bold tracking-tight text-white sm:text-3xl">
+          <h1 className="mt-0.5 text-lg font-semibold tracking-tight text-white sm:text-xl">
             Dashboard overview
           </h1>
           <p className="mt-2 flex items-center gap-2 text-sm text-brand-100/90">

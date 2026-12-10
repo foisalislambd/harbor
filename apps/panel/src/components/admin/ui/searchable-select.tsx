@@ -1,7 +1,25 @@
 import { cn } from "@/lib/cn";
 import { filterSearchOptions, type SearchOption as SearchOptionBase } from "@/lib/search-options";
 import { Check, ChevronDown, Search, X } from "lucide-react";
-import { useEffect, useId, useMemo, useRef, useState, type KeyboardEvent, type ReactNode } from "react";
+import { useEffect, useId, useMemo, useRef, useState, type KeyboardEvent, type ReactNode, type RefObject } from "react";
+
+function useCloseWhenClickOutside(open: boolean, rootRef: RefObject<HTMLElement | null>, setOpen: (next: boolean) => void) {
+  useEffect(() => {
+    if (!open) return;
+    function onClick(event: MouseEvent) {
+      const root = rootRef.current;
+      const inside = Boolean(root && event.target instanceof Node && root.contains(event.target));
+      // Close after this click finishes so the control under the pointer still receives it.
+      // Closing on mousedown collapses the in-flow list and the click misses.
+      queueMicrotask(() => {
+        if (!root?.isConnected || inside) return;
+        setOpen(false);
+      });
+    }
+    document.addEventListener("click", onClick);
+    return () => document.removeEventListener("click", onClick);
+  }, [open, rootRef, setOpen]);
+}
 
 export type SearchOption = SearchOptionBase & { icon?: ReactNode };
 
@@ -38,14 +56,7 @@ export function SearchableMultiSelect({
   const activeIndex = Math.min(active, Math.max(0, filtered.length - 1));
   const byId = useMemo(() => new Map(options.map((option) => [option.id, option])), [options]);
 
-  useEffect(() => {
-    if (!open) return;
-    function onPointer(event: MouseEvent) {
-      if (!rootRef.current?.contains(event.target as Node)) setOpen(false);
-    }
-    document.addEventListener("mousedown", onPointer);
-    return () => document.removeEventListener("mousedown", onPointer);
-  }, [open]);
+  useCloseWhenClickOutside(open, rootRef, setOpen);
 
   function toggle(id: string) {
     onChange(selected.has(id) ? value.filter((item) => item !== id) : [...value, id]);
@@ -74,7 +85,9 @@ export function SearchableMultiSelect({
     } else if (event.key === "Enter" && open && filtered[activeIndex]) {
       event.preventDefault();
       toggle(filtered[activeIndex].id);
-    } else if (event.key === "Escape") {
+    } else if (event.key === "Escape" && open) {
+      event.preventDefault();
+      event.stopPropagation();
       setOpen(false);
     } else if (event.key === "Home" && open) {
       event.preventDefault();
@@ -218,14 +231,7 @@ export function SearchableSelect({ label, options, value, onChange, placeholder 
   const activeIndex = Math.min(active, Math.max(0, filtered.length - 1));
   const current = choices.find((option) => option.id === value);
 
-  useEffect(() => {
-    if (!open) return;
-    function onPointer(event: MouseEvent) {
-      if (!rootRef.current?.contains(event.target as Node)) setOpen(false);
-    }
-    document.addEventListener("mousedown", onPointer);
-    return () => document.removeEventListener("mousedown", onPointer);
-  }, [open]);
+  useCloseWhenClickOutside(open, rootRef, setOpen);
 
   function choose(id: string) {
     onChange(id);
@@ -245,7 +251,9 @@ export function SearchableSelect({ label, options, value, onChange, placeholder 
     } else if (event.key === "Enter" && open) {
       event.preventDefault();
       if (filtered[activeIndex]) choose(filtered[activeIndex].id);
-    } else if (event.key === "Escape") {
+    } else if (event.key === "Escape" && open) {
+      event.preventDefault();
+      event.stopPropagation();
       setOpen(false);
     }
   }

@@ -1,3 +1,4 @@
+import { onLayerEscape, useBackdropDismiss } from "@/lib/backdrop";
 import { cn } from "@/lib/cn";
 import { AlertTriangle, X } from "lucide-react";
 import { useEffect, useId, useRef, type ReactNode } from "react";
@@ -32,8 +33,7 @@ function useDialogBehavior(
 
     function onKeyDown(e: KeyboardEvent) {
       if (e.key === "Escape") {
-        e.stopPropagation();
-        onCloseRef.current();
+        onLayerEscape(e, panel ?? null, () => onCloseRef.current());
         return;
       }
       if (e.key !== "Tab" || !panel) return;
@@ -95,6 +95,7 @@ export function AdminDialog({
   const descId = useId();
 
   useDialogBehavior(open, panelRef, onClose, initialFocusRef);
+  const backdrop = useBackdropDismiss(onClose);
 
   if (!open) return null;
 
@@ -109,7 +110,8 @@ export function AdminDialog({
     >
       <div
         className="admin-overlay absolute inset-0 bg-gray-950/50 backdrop-blur-[2px]"
-        onClick={onClose}
+        onMouseDown={backdrop.onMouseDown}
+        onClick={backdrop.onClick}
         aria-hidden
       />
       <div
@@ -129,9 +131,9 @@ export function AdminDialog({
             : "admin-drawer h-full max-w-md border-l border-gray-200 dark:border-gray-800",
         )}
       >
-        <div className="flex items-start justify-between gap-4 border-b border-gray-200 px-5 py-4 dark:border-gray-800">
+        <div className="flex items-start justify-between gap-3 border-b border-gray-200 px-4 py-3 dark:border-gray-800">
           <div className="min-w-0">
-            <h2 id={titleId} className="truncate text-lg font-semibold text-gray-900 dark:text-white">
+            <h2 id={titleId} className="truncate text-base font-semibold text-gray-900 dark:text-white">
               {title}
             </h2>
             {description && (
@@ -149,9 +151,9 @@ export function AdminDialog({
             <X className="h-5 w-5" aria-hidden />
           </button>
         </div>
-        <div className="admin-scrollbar min-h-0 flex-1 overflow-y-auto px-5 py-5">{children}</div>
+        <div className="admin-scrollbar min-h-0 flex-1 overflow-y-auto px-4 py-3">{children}</div>
         {footer && (
-          <div className="flex flex-col-reverse gap-2 border-t border-gray-200 px-5 py-4 sm:flex-row sm:justify-end dark:border-gray-800">
+          <div className="flex flex-col-reverse gap-2 border-t border-gray-200 px-4 py-3 sm:flex-row sm:justify-end dark:border-gray-800">
             {footer}
           </div>
         )}
@@ -233,10 +235,11 @@ export function AdminDialogShell({
   initialFocusRef?: React.RefObject<HTMLElement | null>;
 }) {
   const panelRef = useRef<HTMLDivElement>(null);
+  const backdrop = useBackdropDismiss(onClose);
   useDialogBehavior(true, panelRef, onClose, initialFocusRef);
   return createPortal(
     <div className="admin-portal fixed inset-0 z-[60] flex items-start justify-center p-3 pt-[10vh] sm:p-4">
-      <div className="admin-overlay absolute inset-0 bg-gray-950/50 backdrop-blur-[2px]" onClick={onClose} aria-hidden />
+      <div className="admin-overlay absolute inset-0 bg-gray-950/50 backdrop-blur-[2px]" onMouseDown={backdrop.onMouseDown} onClick={backdrop.onClick} aria-hidden />
       <div
         ref={panelRef}
         role="dialog"

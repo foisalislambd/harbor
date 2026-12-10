@@ -1,7 +1,8 @@
+import { onLayerEscape, useBackdropDismiss } from "@/lib/backdrop";
 import { fieldClass, quietButtonClass } from "@/lib/fields";
 import { api, type TelegramCode, type TelegramQR } from "@/lib/harbor-api";
 import { X } from "lucide-react";
-import { useEffect, useId, useState } from "react";
+import { useEffect, useId, useRef, useState } from "react";
 
 export function TelegramSignIn({
   destinationID,
@@ -26,10 +27,12 @@ export function TelegramSignIn({
   const [pending, setPending] = useState(false);
   const [now, setNow] = useState(() => Math.floor(Date.now() / 1000));
   const titleID = useId();
+  const panelRef = useRef<HTMLDivElement>(null);
+  const backdrop = useBackdropDismiss(onClose);
 
   useEffect(() => {
     function onKey(event: KeyboardEvent) {
-      if (event.key === "Escape") onClose();
+      onLayerEscape(event, panelRef.current, onClose);
     }
     document.addEventListener("keydown", onKey);
     const previous = document.body.style.overflow;
@@ -116,8 +119,9 @@ export function TelegramSignIn({
   }
 
   return (
-    <div className="fixed inset-0 z-50 flex items-end justify-center bg-gray-950/40 p-0 sm:items-center sm:p-4" onClick={onClose}>
+    <div className="fixed inset-0 z-50 flex items-end justify-center bg-gray-950/40 p-0 sm:items-center sm:p-4" onMouseDown={backdrop.onMouseDown} onClick={backdrop.onClick}>
     <div
+      ref={panelRef}
       role="dialog"
       aria-modal="true"
       aria-labelledby={titleID}

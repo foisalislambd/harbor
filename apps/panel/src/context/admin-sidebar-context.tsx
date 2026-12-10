@@ -8,8 +8,8 @@ import {
   useState,
 } from "react";
 
-export const SIDEBAR_WIDTH_EXPANDED = 248;
-export const SIDEBAR_WIDTH_COLLAPSED = 72;
+export const SIDEBAR_WIDTH_EXPANDED = 216;
+export const SIDEBAR_WIDTH_COLLAPSED = 64;
 
 type SidebarContextValue = {
   isExpanded: boolean;

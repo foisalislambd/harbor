@@ -3,7 +3,7 @@ import { filterSearchOptions, type SearchOption } from "@/lib/search-options";
 import { render, screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { useState } from "react";
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import { MemoryRouter } from "react-router-dom";
 
 const options: SearchOption[] = [
@@ -68,6 +68,49 @@ describe("SearchableMultiSelect", () => {
     expect(screen.getAllByRole("button", { name: /^Remove / })).toHaveLength(3);
     await user.click(screen.getByRole("button", { name: "Clear matching" }));
     expect(screen.queryByRole("button", { name: /^Remove / })).not.toBeInTheDocument();
+  });
+
+  it("delivers a click to a control under an open list, then closes the list", async () => {
+    const user = userEvent.setup();
+    const onCreate = vi.fn();
+    render(
+      <form
+        onSubmit={(event) => {
+          event.preventDefault();
+          onCreate();
+        }}
+      >
+        <Harness />
+        <button type="submit">Create</button>
+      </form>,
+    );
+    await user.click(screen.getByRole("combobox", { name: "Destinations" }));
+    await user.click(screen.getByRole("option", { name: /Archive/ }));
+    expect(screen.getByRole("listbox")).toBeInTheDocument();
+    await user.click(screen.getByRole("button", { name: "Create" }));
+    expect(onCreate).toHaveBeenCalledOnce();
+    expect(screen.queryByRole("listbox")).not.toBeInTheDocument();
+  });
+
+  it("lets Escape close the list before the surrounding dialog", async () => {
+    const user = userEvent.setup();
+    const onDialog = vi.fn();
+    function onKey(event: KeyboardEvent) {
+      const panel = document.body;
+      if (event.key !== "Escape") return;
+      if (panel.querySelector('[role="combobox"][aria-expanded="true"], [role="listbox"]')) return;
+      onDialog();
+    }
+    document.addEventListener("keydown", onKey, true);
+    render(<Harness />);
+    const box = screen.getByRole("combobox", { name: "Destinations" });
+    await user.click(box);
+    await user.keyboard("{Escape}");
+    expect(onDialog).not.toHaveBeenCalled();
+    expect(screen.queryByRole("listbox")).not.toBeInTheDocument();
+    await user.keyboard("{Escape}");
+    expect(onDialog).toHaveBeenCalledOnce();
+    document.removeEventListener("keydown", onKey, true);
   });
 
   it("links to Destinations when none exist", () => {

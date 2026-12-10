@@ -7,10 +7,11 @@ import { fieldClass, labelClass, primaryButtonClass, quietButtonClass } from "@/
 import { useAdminToast } from "@/components/admin/ui/admin-toast-provider";
 import { SearchableMultiSelect } from "@/components/admin/ui/searchable-select";
 import { ProviderLogo } from "@/components/provider-logo";
+import { onLayerEscape, useBackdropDismiss } from "@/lib/backdrop";
 import { api, formatBytes, type Destination, type DestinationList, type Project, type Settings } from "@/lib/harbor-api";
 import { CARD_PAGE_SIZE, slicePage } from "@/lib/page-slice";
 import { FolderKanban, X } from "lucide-react";
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { Link, useSearchParams } from "react-router-dom";
 
 function projectWhere(project: Project) {
@@ -41,6 +42,17 @@ export default function ProjectsPage() {
   const [destinationOnly, setDestinationOnly] = useState(false);
   const [destinationIDs, setDestinationIDs] = useState<string[]>([]);
   const [destinations, setDestinations] = useState<Destination[]>([]);
+  const createPanelRef = useRef<HTMLFormElement>(null);
+  const backdrop = useBackdropDismiss(() => setOpen(false));
+
+  useEffect(() => {
+    if (!open) return;
+    function onKey(event: KeyboardEvent) {
+      onLayerEscape(event, createPanelRef.current, () => setOpen(false));
+    }
+    document.addEventListener("keydown", onKey, true);
+    return () => document.removeEventListener("keydown", onKey, true);
+  }, [open]);
 
   async function openCreate() {
     setError(null);
@@ -160,7 +172,7 @@ export default function ProjectsPage() {
       ) : (
         <div className="space-y-4">
         {visible.length === 0 && <p className="text-sm text-gray-500">No projects match that filter.</p>}
-        <div className="grid gap-3 md:grid-cols-2 xl:grid-cols-3">
+        <div className="grid gap-2 sm:grid-cols-2 xl:grid-cols-3 2xl:grid-cols-4">
           {paged.rows.map((project) => (
             <Link key={project.id} to={`/projects/${project.id}`} className="admin-card transition hover:border-brand-300 hover:shadow-sm">
               <div className="flex items-center gap-3 px-4 py-3">
@@ -203,12 +215,12 @@ export default function ProjectsPage() {
       )}
 
       {open && (
-        <div className="fixed inset-0 z-50 flex items-end justify-center bg-gray-950/50 p-0 sm:items-center sm:p-4" onClick={() => setOpen(false)}>
+        <div className="fixed inset-0 z-50 flex items-end justify-center bg-gray-950/50 p-0 sm:items-center sm:p-4" onMouseDown={backdrop.onMouseDown} onClick={backdrop.onClick}>
           <form
+            ref={createPanelRef}
             role="dialog"
             aria-modal="true"
             aria-labelledby="new-project-title"
-            onClick={(e) => e.stopPropagation()}
             onSubmit={createProject}
             className="admin-dialog max-h-[92dvh] w-full max-w-md overflow-y-auto rounded-t-2xl border border-gray-200 bg-white shadow-xl sm:rounded-xl dark:border-[#3a4860] dark:bg-[#243044]"
           >
