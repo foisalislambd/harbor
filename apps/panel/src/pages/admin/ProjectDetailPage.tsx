@@ -7,7 +7,7 @@ import { useAdminToast } from "@/components/admin/ui/admin-toast-provider";
 import { useConfirm } from "@/hooks/use-confirm";
 import { AdminPageHeader, AdminSectionTitle } from "@/components/admin/layout/admin-page-header";
 import { ProviderLogo } from "@/components/provider-logo";
-import { AdminLoading } from "@/components/admin/ui/admin-loading";
+import { ProjectDetailSkeleton } from "@/components/admin/ui/page-skeletons";
 import { AdminPagination } from "@/components/admin/ui/admin-pagination";
 import { dangerButtonClass, fieldClass, labelClass, primaryButtonClass, quietButtonClass, solidDangerButtonClass } from "@/lib/fields";
 import {
@@ -24,6 +24,7 @@ import {
 } from "@/lib/harbor-api";
 import { agentPrompt } from "@/lib/agent-prompt";
 import { useExampleOrigin } from "@/lib/example-origin";
+import { useSkeletonGate } from "@/lib/skeleton-gate";
 import { SECTION_PAGE_SIZE, slicePage } from "@/lib/page-slice";
 import { Archive, CalendarClock, Copy, KeyRound, Trash2, Webhook as WebhookIcon } from "lucide-react";
 import { useEffect, useState } from "react";
@@ -185,19 +186,21 @@ export default function ProjectDetailPage() {
     }
   }
 
-  if (error && !project) return <p className="text-sm text-error-500">{error}</p>;
-  if (!project) return <AdminLoading message="Loading project…" />;
+  const showSkeleton = useSkeletonGate(!project && !error);
+  if (error && !project && !showSkeleton) return <p className="text-sm text-error-500">{error}</p>;
 
   return (
     <div className="admin-content space-y-6">
       {dialog}
       <AdminPageHeader
-        title={project.name}
+        title={project && !showSkeleton ? project.name : <span className={`${showSkeleton ? "admin-skeleton" : ""} block h-7 w-48 rounded-md`} aria-hidden />}
         actions={
           <button
             type="button"
             className={solidDangerButtonClass}
+            disabled={!project}
             onClick={() => {
+              if (!project) return;
               confirm({
                 title: `Delete ${project.name}?`,
                 description: "Every backup in this project is deleted. Remote copies are removed when nothing else needs them.",
@@ -216,13 +219,15 @@ export default function ProjectDetailPage() {
         }
       />
       {error && <p className="text-sm text-error-500">{error}</p>}
+      {showSkeleton && <ProjectDetailSkeleton />}
+      {project && !showSkeleton && <>
       {project.quota_bytes > 0 && project.used_bytes > project.quota_bytes && (
         <p className="text-sm text-orange-700 dark:text-orange-300">
           This project is over its quota. New uploads are rejected until you raise the quota or delete backups.
         </p>
       )}
 
-      <form onSubmit={save} className="admin-card">
+      <form onSubmit={save} className="admin-card" data-layout="project-form">
         <div className="admin-card-body grid gap-4 md:grid-cols-2">
           <label className="block">
             <span className={labelClass}>Name</span>
@@ -490,8 +495,8 @@ export default function ProjectDetailPage() {
             }
           />
           <ul className="mt-3 divide-y divide-gray-100 text-sm dark:divide-gray-800">
-            {backups.map((backup) => (
-              <li key={backup.id} className="flex flex-col gap-1 py-2 sm:flex-row sm:items-center sm:justify-between sm:gap-3">
+            {backups.map((backup, index) => (
+              <li key={backup.id} className="flex flex-col gap-1 py-2 sm:flex-row sm:items-center sm:justify-between sm:gap-3" data-layout={index === 0 ? "project-backup" : undefined}>
                 <span className="min-w-0">
                   <span className="block truncate">{backup.name}</span>
                   <span className="mt-1 flex flex-wrap gap-1">
@@ -513,6 +518,7 @@ export default function ProjectDetailPage() {
           />
         </div>
       </section>
+      </>}
     </div>
   );
 }

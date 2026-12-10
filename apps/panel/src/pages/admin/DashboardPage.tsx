@@ -2,9 +2,10 @@ import { DashboardWelcome } from "@/components/admin/dashboard/dashboard-welcome
 import { AdminSectionTitle } from "@/components/admin/layout/admin-page-header";
 import { AdminEmptyState } from "@/components/admin/ui/admin-empty-state";
 import { AdminErrorState } from "@/components/admin/ui/admin-error-state";
-import { AdminLoading } from "@/components/admin/ui/admin-loading";
+import { DashboardSkeleton } from "@/components/admin/ui/page-skeletons";
 import { RelativeTime } from "@/components/admin/ui/relative-time";
 import { formatBytes, api, type Stats } from "@/lib/harbor-api";
+import { useSkeletonGate } from "@/lib/skeleton-gate";
 import { Activity, Archive, ArrowRight, Clock, FolderKanban, HardDrive } from "lucide-react";
 import { Link } from "react-router-dom";
 import { useEffect, useState } from "react";
@@ -28,8 +29,18 @@ export default function DashboardPage() {
     };
   }, [reloadKey]);
 
-  if (error) return <AdminErrorState message={error} onRetry={() => { setError(null); setStats(null); setReloadKey((n) => n + 1); }} />;
-  if (!stats) return <AdminLoading message="Loading vault…" />;
+  const showSkeleton = useSkeletonGate(!stats && !error);
+  if (error && !stats && !showSkeleton) {
+    return <AdminErrorState message={error} onRetry={() => { setError(null); setStats(null); setReloadKey((n) => n + 1); }} />;
+  }
+  if (!stats || showSkeleton) {
+    return (
+      <div className="admin-content space-y-5">
+        <DashboardWelcome />
+        {showSkeleton ? <DashboardSkeleton /> : null}
+      </div>
+    );
+  }
 
   const cards = [
     { label: "Projects", value: stats.projects.toLocaleString(), icon: FolderKanban },
@@ -41,7 +52,7 @@ export default function DashboardPage() {
   return (
     <div className="admin-content space-y-5">
       <DashboardWelcome />
-      <div className="grid grid-cols-2 gap-2 lg:grid-cols-4">
+      <div className="grid grid-cols-2 gap-2 lg:grid-cols-4" data-layout="stat-grid">
         {cards.map((card) => {
           const Icon = card.icon;
           return (

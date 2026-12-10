@@ -551,6 +551,10 @@ select.admin-field {
     transition-duration: 0.01ms !important;
     scroll-behavior: auto !important;
   }
+
+  .admin-skeleton {
+    animation: none !important;
+  }
 }
 
 .admin-shell .text-error-500,
@@ -600,7 +604,7 @@ select.admin-field {
 }
 
 @media (pointer: coarse) {
-  :where(.admin-shell, .admin-portal) :is(button, .admin-btn, .admin-field, select, summary, [role="combobox"], [role="option"]) {
+  :where(.admin-shell, .admin-portal) :is(button, .admin-btn, .admin-field, select, summary, [role="combobox"], [role="option"], .skeleton-control) {
     min-height: 2.75rem;
   }
 }

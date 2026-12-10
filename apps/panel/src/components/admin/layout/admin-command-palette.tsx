@@ -1,10 +1,12 @@
 import { AdminDialogShell } from "@/components/admin/ui/admin-dialog";
+import { CommandResultsSkeleton } from "@/components/admin/ui/page-skeletons";
+import { useSkeletonGate } from "@/lib/skeleton-gate";
 import { adminNavItems } from "@/config/admin.config";
 import { filterCommands } from "@/lib/command-search";
 import { cn } from "@/lib/cn";
 import { CornerDownLeft, Moon, Plus, Search, type LucideIcon } from "lucide-react";
 import { useTheme } from "next-themes";
-import { useEffect, useId, useMemo, useRef, useState, type KeyboardEvent } from "react";
+import { useDeferredValue, useEffect, useId, useMemo, useRef, useState, type KeyboardEvent } from "react";
 import { useNavigate } from "react-router-dom";
 
 type Command = {
@@ -29,6 +31,8 @@ function PaletteBody({ onClose }: { onClose: () => void }) {
   const { resolvedTheme, setTheme } = useTheme();
   const [query, setQuery] = useState("");
   const [active, setActive] = useState(0);
+  const deferredQuery = useDeferredValue(query);
+  const showResultsSkeleton = useSkeletonGate(deferredQuery !== query);
   const inputRef = useRef<HTMLInputElement>(null);
   const listId = useId();
 
@@ -143,10 +147,11 @@ function PaletteBody({ onClose }: { onClose: () => void }) {
         </kbd>
       </div>
       <ul id={listId} role="listbox" aria-label="Results" className="admin-scrollbar max-h-[min(60dvh,420px)] overflow-y-auto p-2">
-        {results.length === 0 && (
+        {showResultsSkeleton ? <CommandResultsSkeleton /> : null}
+        {!showResultsSkeleton && results.length === 0 && (
           <li className="px-3 py-10 text-center text-sm text-gray-500">No results for “{query}”</li>
         )}
-        {results.map((command, index) => {
+        {!showResultsSkeleton && results.map((command, index) => {
           const header = results[index - 1]?.group !== command.group ? command.group : null;
           const Icon = command.icon;
           const selected = index === activeIndex;

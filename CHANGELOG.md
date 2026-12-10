@@ -18,6 +18,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ### Added
 
+- Each page that waits on data shows a layout-matched skeleton after a short delay. Fast responses skip it, and a refresh keeps the data already on screen.
 - The panel is denser and uses the full width of the window. Controls are 36px on a mouse and 44px on a touch screen.
 - The agent prompt tells a coding agent to read `HARBOR_URL` and `HARBOR_TOKEN` from the environment. It no longer asks for a pasted key or a test backup.
 - A project can select several destinations. Each backup is uploaded to all of them, and the run is success, partial, or failed from those results. The backup lists the status, size, and remote path of every destination.

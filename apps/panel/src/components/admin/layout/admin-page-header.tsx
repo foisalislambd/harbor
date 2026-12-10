@@ -2,14 +2,14 @@ import type { LucideIcon } from "lucide-react";
 import type { ReactNode } from "react";
 
 type Props = {
-  title: string;
+  title: ReactNode;
   description?: string;
   actions?: ReactNode;
 };
 
 export function AdminPageHeader({ title, description, actions }: Props) {
   return (
-    <div className="flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between">
+    <div className="flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between" data-layout="page-header">
       <div className="min-w-0">
         <h1 className="text-lg font-semibold tracking-tight text-gray-900 dark:text-white">
           {title}
