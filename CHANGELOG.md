@@ -8,6 +8,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ### Security
 
+- The panel depends on react-router and react-router-dom 7.18.7, which include the fixes for GHSA-2rq8-3rm6-2w8f and GHSA-qhgm-jj2j-75wj.
 - Project quotas are checked inside an immediate SQLite transaction, so two uploads cannot both pass a quota that only one of them fits.
 - Login lockouts are no longer dropped when the failure map is full. New keys fail closed until a slot frees.
 - Deleting a destination queues remote copies that no other destination still needs, tries to delete them, and keeps the destination if a delete fails.
